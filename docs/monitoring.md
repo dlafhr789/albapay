@@ -88,7 +88,7 @@ terraform -chdir=infra/app apply app.tfplan
 
 plan에 `aws_cloudfront_distribution.main`의 `enabled`가 `false -> true`로 나오면 맞다. 배포가 다시 퍼지는 데 몇 분 걸린다.
 
-원인을 막기 전에 `apply`하거나 `main`에 병합하지 않는다. 자동 배포가 `apply`를 하면서 배포가 다시 열리고, 같은 달에는 차단기가 다시 돌지 않는다.
+원인을 막기 전에 로컬에서 `apply`하지 않는다. 배포가 다시 열리고, 같은 달에는 차단기가 다시 돌지 않는다. `main`에 병합할 때 도는 자동 배포는 배포가 꺼져 있으면 `apply`하지 않고 실패하므로, 배포를 다시 켠 뒤에 그 작업을 다시 돌린다.
 
 ## 알림을 받았을 때
 

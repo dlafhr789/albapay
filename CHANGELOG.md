@@ -4,12 +4,13 @@
 
 ## 진행 중
 
-- 7단계 운영: CloudWatch 알람, 예산 초과 시 자동 차단, 대시보드, GitHub Actions CI와 OIDC 배포
+진행 중인 작업 없음.
 
 ## 2026-11-04
 
 ### 추가
 
+- 자동 배포: `main`에 병합하면 검사가 통과한 뒤 GitHub Actions가 OIDC로 받은 1시간짜리 역할 자격 증명으로 Lambda 빌드, `terraform apply`, 웹앱 업로드를 한다. 액세스 키를 저장하지 않는다. 배포 역할(`infra/ci`)은 이 저장소의 `production` 환경 토큰만 믿고 자기 정책은 고치지 못한다. CloudFront 배포가 꺼져 있으면 차단기가 돈 것으로 보고 배포를 멈춘다 ([ADR 0006](docs/decisions/0006-github-actions-oidc-deploy.md))
 - GitHub Actions CI(`.github/workflows/ci.yml`): PR과 `main`에서 타입 검사, 단위 테스트, DynamoDB Local 서비스 컨테이너로 통합 테스트, 웹·Lambda 빌드, Terraform 형식·검증·테스트를 돌린다. 액션은 커밋 SHA로 고정하고 저장소 읽기 권한만 준다
 - CloudWatch 대시보드 `albapay`: 알람 상태, API 호출·오류·응답 시간, CloudFront 요청·오류 비율(us-east-1), 이번 달 예상 요금, DynamoDB 사용량과 프로비저닝 용량, 매일 작업과 차단기 실행, 최근 오류 로그를 한 화면에서 본다. 지표 23개로 무료 한도 안이다. 주소는 `terraform output dashboard_url` ([모니터링 문서](docs/monitoring.md#대시보드))
 - 예산 초과 차단기: 실제 비용이 월 예산을 넘으면 Budgets → SNS → Lambda가 CloudFront 배포를 꺼서 웹앱, API, 피드 요청과 요금을 멈춘다. Budgets 비용 집계는 몇 시간 늦고 같은 달에는 한 번만 돈다. 다시 켤 때는 원인을 막은 뒤 `terraform apply`한다 ([ADR 0005](docs/decisions/0005-budget-breaker.md))

@@ -82,6 +82,20 @@ CloudFront 응답 헤더 정책이 웹앱, API, 캘린더 피드 응답에 모�
 
 사용자 한 명의 사용량은 모두 상시 무료 한도 안에 든다. Lambda는 월 100만 건, CloudFront는 월 1TB와 1,000만 건, DynamoDB는 프로비저닝 용량 각 25까지다. 무료 한도가 없는 것은 S3 저장 요금과 DynamoDB 시점 복구 요금인데, 둘 다 데이터가 수 MB라 월 몇 원 수준이다. 요금이 나오기 시작하면 월 예산 알림이 메일을 보낸다([배포 문서](deploy.md#예산-알림)).
 
+## 배포 흐름
+
+```mermaid
+flowchart LR
+  pr["PR"] --> ci["GitHub Actions<br/>검사"]
+  main["main 병합"] --> ci2["검사"] --> deploy["배포 작업<br/>production 환경"]
+  deploy -- "OIDC 토큰" --> sts["AWS STS"]
+  sts -- "1시간 자격 증명<br/>albapay-github-deploy" --> deploy
+  deploy --> tf["terraform apply"] --> aws["infra/app 리소스"]
+  deploy --> upload["웹앱 업로드"] --> s3[("S3 웹 버킷")]
+```
+
+PR은 검사만 돌고 AWS 자격 증명을 받지 못한다. 배포 역할의 신뢰 정책이 이 저장소의 `production` 환경 토큰만 믿기 때문이다. 이유는 [ADR 0006](decisions/0006-github-actions-oidc-deploy.md)에 있다.
+
 ## 하지 않은 것
 
 - 사용자 도메인: CloudFront 기본 도메인(`*.cloudfront.net`)을 쓴다. 도메인을 붙이려면 Route 53과 us-east-1의 ACM 인증서가 필요하다.
