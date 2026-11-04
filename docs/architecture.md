@@ -52,6 +52,8 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 | DynamoDB | 모든 데이터 | 프로비저닝 읽기·쓰기 각 10, 시점 복구, 삭제 방지 |
 | EventBridge Scheduler | materializer를 매일 부른다 | `cron(0 4 * * ? *)`, Asia/Seoul |
 | CloudWatch Logs | Lambda 로그 | JSON 형식, 30일 보관 |
+| CloudWatch 알람 | 오류, 호출 급증, 쓰로틀, 매일 작업 누락을 알린다 | 8개. 목록은 [모니터링 문서](monitoring.md) |
+| SNS 주제 `albapay-alerts` | 알람을 메일로 보낸다 | `alert_email` 구독 |
 
 ## 웹앱 경로와 캐시
 

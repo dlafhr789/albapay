@@ -32,6 +32,9 @@ mock_provider "aws" {
   mock_resource "aws_cloudfront_function" {
     defaults = { arn = "arn:aws:cloudfront::111111111111:function/albapay-spa-routing" }
   }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:ap-northeast-2:111111111111:albapay-alerts" }
+  }
   mock_resource "aws_cloudfront_distribution" {
     defaults = {
       arn         = "arn:aws:cloudfront::111111111111:distribution/EXAMPLE"
@@ -41,6 +44,10 @@ mock_provider "aws" {
 }
 
 mock_provider "archive" {}
+
+variables {
+  alert_email = "alerts@example.com"
+}
 
 run "app" {
   command = apply
@@ -114,6 +121,31 @@ run "app" {
   assert {
     condition     = aws_scheduler_schedule.materializer.schedule_expression_timezone == "Asia/Seoul"
     error_message = "매일 도는 작업은 서울 시간으로 돌아야 한다."
+  }
+
+  assert {
+    condition = alltrue(concat(
+      [for alarm in [
+        aws_cloudwatch_metric_alarm.api_error_logs,
+        aws_cloudwatch_metric_alarm.api_lambda_errors,
+        aws_cloudwatch_metric_alarm.api_invocation_spike,
+        aws_cloudwatch_metric_alarm.lambda_throttles,
+        aws_cloudwatch_metric_alarm.materializer_errors,
+        aws_cloudwatch_metric_alarm.materializer_missed,
+      ] : contains(alarm.alarm_actions, aws_sns_topic.alerts.arn)],
+      [for alarm in aws_cloudwatch_metric_alarm.dynamodb_throttles : contains(alarm.alarm_actions, aws_sns_topic.alerts.arn)],
+    ))
+    error_message = "모든 알람은 알림 주제로 보내야 한다."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.materializer_missed.treat_missing_data == "breaching" && aws_cloudwatch_metric_alarm.materializer_missed.evaluation_periods * aws_cloudwatch_metric_alarm.materializer_missed.period > 86400
+    error_message = "매일 도는 작업이 하루 넘게 실행되지 않으면 알려야 한다."
+  }
+
+  assert {
+    condition     = length(aws_sns_topic_subscription.alerts_email) == 1 && aws_sns_topic_subscription.alerts_email[0].protocol == "email"
+    error_message = "alert_email이 있으면 알람을 메일로 받아야 한다."
   }
 
   assert {

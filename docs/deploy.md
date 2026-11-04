@@ -115,9 +115,11 @@ terraform apply app.tfplan
 
 함수마다 IAM 역할을 따로 두고, 테이블 하나와 자기 로그 그룹에만 권한을 준다.
 
-### 예산 알림
+### 예산 알림과 알람 메일
 
 `terraform.tfvars`에 `alert_email`을 넣으면 AWS Budgets 월 예산(기본 5달러)을 만든다. 이번 달 예상 비용이 80%를 넘을 것 같을 때와 실제 비용이 예산을 넘었을 때 메일이 온다.
+
+같은 주소로 CloudWatch 알람 메일도 받는다. 처음 `apply`하면 AWS Notifications에서 구독 확인 메일이 오고, **Confirm subscription**을 눌러야 알람 메일이 오기 시작한다. 알람 목록과 알림을 받았을 때 할 일은 [모니터링 문서](monitoring.md)에 있다.
 
 - 평소 요금이 상시 무료 한도 안이라서, 요금이 나오기 시작하면 설정 실수나 비정상 호출일 가능성이 높다.
 - 비용 할당 태그를 켜지 않아도 되게 계정 전체 비용을 본다. 같은 계정에 다른 서비스가 있으면 `monthly_budget_usd`를 그만큼 올린다.
