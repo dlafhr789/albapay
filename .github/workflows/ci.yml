@@ -1,0 +1,101 @@
+# PR마다, 그리고 main에 병합될 때마다 저장소 전체를 검사한다.
+# 액션은 태그가 아니라 커밋 SHA로 고정한다. 태그는 옮길 수 있어서, 남의 저장소가 바뀌어도 이 워크플로가 바뀌지 않게 하기 위해서다.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # 같은 PR에 새 커밋을 올리면 이전 검사를 멈춘다.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: 타입 검사, 테스트, 빌드
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    # 로컬의 docker compose와 같은 DynamoDB Local. 기본 명령이 메모리 모드(-inMemory)로 띄운다.
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm 버전은 package.json의 packageManager를 따른다.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - name: 타입 검사
+        run: pnpm typecheck
+
+      - name: 단위 테스트
+        run: pnpm test
+
+      - name: DynamoDB Local 기다리기
+        run: |
+          for attempt in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8000 && exit 0
+            sleep 1
+          done
+          echo "DynamoDB Local이 뜨지 않았습니다." >&2
+          exit 1
+
+      - name: 통합 테스트
+        run: pnpm test:int
+        env:
+          DYNAMODB_ENDPOINT: http://localhost:8000
+
+      - name: 웹앱 빌드
+        run: pnpm --filter @albapay/web build
+
+      - name: Lambda 빌드
+        run: pnpm --filter @albapay/api build
+
+  infra:
+    name: Terraform 검사
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ">=1.10.0 <2.0.0"
+          terraform_wrapper: false
+
+      - name: 형식
+        run: terraform fmt -check -recursive infra
+
+      # 상태 버킷에 붙지 않고(-backend=false) 구성만 검사한다. 테스트는 AWS 공급자를 가짜로 바꿔서 계정 없이 돈다.
+      - name: 검증과 테스트
+        run: |
+          for dir in infra/bootstrap infra/app; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            if [ -d "$dir/tests" ]; then terraform -chdir="$dir" test; fi
+            echo "::endgroup::"
+          done

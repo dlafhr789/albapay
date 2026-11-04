@@ -208,6 +208,8 @@ curl -s -D - -o /dev/null "$ALBAPAY_FEED_URL"
 
 ## 구성 검사
 
+PR을 올리거나 `main`에 병합하면 GitHub Actions(`.github/workflows/ci.yml`)가 아래 검사와 타입 검사, 단위·통합 테스트, 빌드를 모두 돌린다. 통합 테스트는 작업 안에 DynamoDB Local 컨테이너를 띄워서 돈다. 로컬에서 같은 검사를 돌리는 방법은 이렇다.
+
 `infra/app/tests`의 테스트는 AWS 공급자를 가짜로 바꿔서 계정 없이 돈다. Function URL 인증 방식, CloudFront 권한, `/api/*`·`/cal/*` 캐시 정책 같은 보안 설정이 바뀌면 실패한다.
 
 ```bash

@@ -10,6 +10,7 @@
 
 ### 추가
 
+- GitHub Actions CI(`.github/workflows/ci.yml`): PR과 `main`에서 타입 검사, 단위 테스트, DynamoDB Local 서비스 컨테이너로 통합 테스트, 웹·Lambda 빌드, Terraform 형식·검증·테스트를 돌린다. 액션은 커밋 SHA로 고정하고 저장소 읽기 권한만 준다
 - CloudWatch 대시보드 `albapay`: 알람 상태, API 호출·오류·응답 시간, CloudFront 요청·오류 비율(us-east-1), 이번 달 예상 요금, DynamoDB 사용량과 프로비저닝 용량, 매일 작업과 차단기 실행, 최근 오류 로그를 한 화면에서 본다. 지표 23개로 무료 한도 안이다. 주소는 `terraform output dashboard_url` ([모니터링 문서](docs/monitoring.md#대시보드))
 - 예산 초과 차단기: 실제 비용이 월 예산을 넘으면 Budgets → SNS → Lambda가 CloudFront 배포를 꺼서 웹앱, API, 피드 요청과 요금을 멈춘다. Budgets 비용 집계는 몇 시간 늦고 같은 달에는 한 번만 돈다. 다시 켤 때는 원인을 막은 뒤 `terraform apply`한다 ([ADR 0005](docs/decisions/0005-budget-breaker.md))
 - CloudWatch 알람 8개와 알림 주제: API 500 응답, API 시간 초과·메모리 부족, 5분에 1,000번 넘는 호출, Lambda 쓰로틀, 매일 작업의 실패와 25시간 미실행, DynamoDB 읽기·쓰기 거부를 `alert_email`로 알린다. API는 오류를 500으로 바꿔 답해서 Lambda `Errors`에 잡히지 않으므로 ERROR 로그를 세어 지표로 만든다. 상시 무료 한도(알람 지표 10개) 안이다 ([모니터링 문서](docs/monitoring.md))

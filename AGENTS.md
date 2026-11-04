@@ -48,6 +48,8 @@ pnpm --filter @albapay/web upload # 웹앱 빌드 후 S3에 올리고 CloudFront
 terraform -chdir=infra/app test   # AWS 없이 Terraform 구성 검사 (먼저 init -backend=false)
 ```
 
+PR과 `main`에는 GitHub Actions(`.github/workflows/ci.yml`)가 위 검사를 모두 돌린다. 통합 테스트는 DynamoDB Local 서비스 컨테이너로 돈다. 워크플로의 액션은 커밋 SHA로 고정하고, 버전은 뒤에 주석으로 적는다.
+
 Docker 이미지를 받을 수 없는 환경에서는 `pip install "moto[server]"`로 설치한 뒤 `moto_server -p 8000`을 띄우면 통합 테스트를 대신 돌릴 수 있다. moto와 DynamoDB Local은 동작이 조금씩 다를 수 있으니, PR을 병합하기 전에 DynamoDB Local에서도 통합 테스트를 돌린다.
 
 ## 도메인 규칙
