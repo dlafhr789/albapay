@@ -33,3 +33,9 @@ variable "api_invocation_alarm_threshold" {
   type        = number
   default     = 1000
 }
+
+variable "github_repository" {
+  description = "이 저장소의 owner/name. 대시보드에서 운영 문서로 가는 링크에 쓴다"
+  type        = string
+  default     = "dlafhr789/albapay"
+}

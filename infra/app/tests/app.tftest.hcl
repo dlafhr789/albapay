@@ -167,6 +167,15 @@ run "app" {
   }
 
   assert {
+    condition = (
+      length(jsondecode(aws_cloudwatch_dashboard.main.dashboard_body).widgets) > 0 &&
+      length(one([for w in jsondecode(aws_cloudwatch_dashboard.main.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"])) == 9 &&
+      alltrue([for w in jsondecode(aws_cloudwatch_dashboard.main.dashboard_body).widgets : w.x + w.width <= 24])
+    )
+    error_message = "대시보드는 알람 9개를 모두 보여 주고, 위젯이 24칸 격자를 넘지 않아야 한다."
+  }
+
+  assert {
     condition     = output.url == "https://d111111abcdef8.cloudfront.net"
     error_message = "url 출력이 CloudFront 도메인이 아니다."
   }

@@ -54,6 +54,7 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 | CloudWatch Logs | Lambda 로그 | JSON 형식, 30일 보관 |
 | CloudWatch 알람 | 오류, 호출 급증, 쓰로틀, 매일 작업 누락, 차단기 실행을 알린다 | 9개. 목록은 [모니터링 문서](monitoring.md) |
 | SNS 주제 `albapay-alerts` | 알람을 메일로 보낸다 | `alert_email` 구독 |
+| CloudWatch 대시보드 `albapay` | 알람, API, CloudFront, DynamoDB, 매일 작업, 오류 로그를 한 화면에 | 지표 23개, 무료 한도 안 |
 | Lambda `breaker` | 실제 비용이 예산을 넘으면 CloudFront 배포를 끈다 | Node.js 24, arm64, 128MB. Budgets → SNS `albapay-budget` → 이 함수 ([ADR 0005](decisions/0005-budget-breaker.md)) |
 
 ## 웹앱 경로와 캐시
