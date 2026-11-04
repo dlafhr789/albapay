@@ -5,7 +5,7 @@ output "table_name" {
 
 output "lambda_functions" {
   description = "Lambda 함수 이름"
-  value       = { for key, fn in aws_lambda_function.this : key => fn.function_name }
+  value       = merge({ for key, fn in aws_lambda_function.this : key => fn.function_name }, { breaker = aws_lambda_function.breaker.function_name })
 }
 
 output "url" {

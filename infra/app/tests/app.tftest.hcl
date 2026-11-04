@@ -32,6 +32,9 @@ mock_provider "aws" {
   mock_resource "aws_cloudfront_function" {
     defaults = { arn = "arn:aws:cloudfront::111111111111:function/albapay-spa-routing" }
   }
+  mock_resource "aws_budgets_budget" {
+    defaults = { arn = "arn:aws:budgets::111111111111:budget/albapay-monthly" }
+  }
   mock_resource "aws_sns_topic" {
     defaults = { arn = "arn:aws:sns:ap-northeast-2:111111111111:albapay-alerts" }
   }
@@ -146,6 +149,21 @@ run "app" {
   assert {
     condition     = length(aws_sns_topic_subscription.alerts_email) == 1 && aws_sns_topic_subscription.alerts_email[0].protocol == "email"
     error_message = "alert_email이 있으면 알람을 메일로 받아야 한다."
+  }
+
+  assert {
+    condition = (
+      one([for n in aws_budgets_budget.monthly[0].notification : n.subscriber_sns_topic_arns if n.notification_type == "ACTUAL"]) == toset([aws_sns_topic.budget.arn]) &&
+      aws_sns_topic_subscription.breaker.endpoint == aws_lambda_function.breaker.arn &&
+      aws_lambda_permission.breaker_sns.source_arn == aws_sns_topic.budget.arn &&
+      aws_lambda_function.breaker.environment[0].variables["DISTRIBUTION_ID"] == aws_cloudfront_distribution.main.id
+    )
+    error_message = "실제 비용이 예산을 넘으면 차단기가 이 배포를 꺼야 한다."
+  }
+
+  assert {
+    condition     = contains(aws_cloudwatch_metric_alarm.breaker_invoked.alarm_actions, aws_sns_topic.alerts.arn)
+    error_message = "차단기가 돌면 메일로 알려야 한다."
   }
 
   assert {

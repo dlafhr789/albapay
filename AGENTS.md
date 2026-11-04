@@ -85,6 +85,7 @@ Docker 이미지를 받을 수 없는 환경에서는 `pip install "moto[server]
   - 웹앱은 시작할 때 zod를 `jitless`로 둔다(`packages/web/src/zod.ts`). zod가 `new Function`이 되는지 시험하면 CSP가 위반으로 기록한다.
 - Lambda는 CloudFront 배포 하나에만 `lambda:InvokeFunctionUrl`과 `lambda:InvokeFunction` 두 권한을 준다. 둘 중 하나라도 빠지면 CloudFront를 거친 요청도 403이다.
 - 배포는 루트가 아니라 배포용 IAM 사용자(`PowerUserAccess` + `infra/deployer-policy.json`)가 `aws login`의 짧은 수명 자격 증명으로 한다. 새 IAM 역할은 이름을 `albapay-`로 시작해야 이 사용자가 만들 수 있다.
+- 실제 비용이 월 예산을 넘으면 차단기(`infra/app/breaker.tf`)가 CloudFront 배포를 끈다. `terraform apply`는 꺼진 배포를 다시 켜므로, 차단기가 돈 뒤에는 원인을 막기 전에 `apply`하지 않는다([ADR 0005](docs/decisions/0005-budget-breaker.md)).
 - 버킷 이름은 계정 ID 대신 `bucket_prefix`의 난수 접미사로 정한다. 상태 버킷 이름은 커밋하지 않는 `infra/app/backend.hcl`로 넘긴다.
 
 ## 공개 저장소 규칙

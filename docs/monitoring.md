@@ -16,6 +16,7 @@
 | `albapay-materializer-missed` | `AWS/Lambda` `Invocations` (materializer) | 25시간 동안 0번 | 매일 도는 작업이 아예 실행되지 않았다 |
 | `albapay-dynamodb-read-throttles` | `AWS/DynamoDB` `ReadThrottleEvents` | 5분에 1번 이상 | 읽기가 프로비저닝 용량(10)을 넘어 거부됐다 |
 | `albapay-dynamodb-write-throttles` | `AWS/DynamoDB` `WriteThrottleEvents` | 5분에 1번 이상 | 쓰기가 프로비저닝 용량(10)을 넘어 거부됐다 |
+| `albapay-breaker-invoked` | `AWS/Lambda` `Invocations` (breaker) | 5분에 1번 이상 | 예산 초과 차단기가 CloudFront 배포를 껐다. 아래 [예산 초과 차단기](#예산-초과-차단기)를 본다 |
 
 알람이 정상으로 돌아오면 OK 메일도 온다. 문제가 저절로 풀렸는지 알 수 있게 하기 위해서다.
 
@@ -31,9 +32,35 @@
 
 상시 무료 한도는 알람 지표 10개, 사용자 지정 지표 10개다. 알람 하나가 지표 하나를 보면 알람 지표 하나로 센다.
 
-- 지금 알람 지표는 8개, 사용자 지정 지표는 로그에서 만든 `ApiErrorLogs` 1개다.
+- 지금 알람 지표는 9개, 사용자 지정 지표는 로그에서 만든 `ApiErrorLogs` 1개다.
 - 함수별 쓰로틀 알람 대신 계정 전체 `Throttles` 지표 하나를 본다. 알람 지표를 아끼기 위해서다.
 - SNS 메일 발송은 월 1,000건까지 무료다.
+
+## 예산 초과 차단기
+
+실제 비용이 월 예산(기본 5달러)을 넘으면 CloudFront 배포를 자동으로 끈다. 배포가 꺼지면 웹앱, API, 캘린더 피드가 모두 멈추고 요청 요금도 멈춘다. 구성은 `infra/app/breaker.tf`, 이렇게 정한 이유와 한계는 [ADR 0005](decisions/0005-budget-breaker.md)에 있다.
+
+```
+AWS Budgets(실제 비용 100% 초과) → SNS albapay-budget → Lambda albapay-breaker → CloudFront 배포 끄기
+```
+
+- Budgets의 비용 집계는 몇 시간씩 늦다. 넘는 순간이 아니라 넘은 것을 알아챈 뒤 멈춘다.
+- 같은 달에는 한 번만 돈다. Budgets가 같은 기준을 한 달에 한 번만 알리기 때문이다.
+
+### 다시 켜기
+
+1. 원인부터 막는다. 호출 급증이면 앱 토큰과 캘린더 구독 주소를 새로 만든다. 다른 서비스 비용이면 `monthly_budget_usd`를 올린다.
+2. 저장소 루트에서 `apply`한다. Terraform 구성에는 배포가 켜져 있다고 적혀 있어서, 꺼진 배포를 다시 켠다.
+
+```bash
+export AWS_PROFILE=albapay
+terraform -chdir=infra/app plan -out=app.tfplan
+terraform -chdir=infra/app apply app.tfplan
+```
+
+plan에 `aws_cloudfront_distribution.main`의 `enabled`가 `false -> true`로 나오면 맞다. 배포가 다시 퍼지는 데 몇 분 걸린다.
+
+원인을 막기 전에 `apply`하거나 `main`에 병합하지 않는다. 자동 배포가 `apply`를 하면서 배포가 다시 열리고, 같은 달에는 차단기가 다시 돌지 않는다.
 
 ## 알림을 받았을 때
 

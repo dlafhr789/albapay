@@ -52,8 +52,9 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 | DynamoDB | 모든 데이터 | 프로비저닝 읽기·쓰기 각 10, 시점 복구, 삭제 방지 |
 | EventBridge Scheduler | materializer를 매일 부른다 | `cron(0 4 * * ? *)`, Asia/Seoul |
 | CloudWatch Logs | Lambda 로그 | JSON 형식, 30일 보관 |
-| CloudWatch 알람 | 오류, 호출 급증, 쓰로틀, 매일 작업 누락을 알린다 | 8개. 목록은 [모니터링 문서](monitoring.md) |
+| CloudWatch 알람 | 오류, 호출 급증, 쓰로틀, 매일 작업 누락, 차단기 실행을 알린다 | 9개. 목록은 [모니터링 문서](monitoring.md) |
 | SNS 주제 `albapay-alerts` | 알람을 메일로 보낸다 | `alert_email` 구독 |
+| Lambda `breaker` | 실제 비용이 예산을 넘으면 CloudFront 배포를 끈다 | Node.js 24, arm64, 128MB. Budgets → SNS `albapay-budget` → 이 함수 ([ADR 0005](decisions/0005-budget-breaker.md)) |
 
 ## 웹앱 경로와 캐시
 
@@ -83,5 +84,5 @@ CloudFront 응답 헤더 정책이 웹앱, API, 캘린더 피드 응답에 모�
 ## 하지 않은 것
 
 - 사용자 도메인: CloudFront 기본 도메인(`*.cloudfront.net`)을 쓴다. 도메인을 붙이려면 Route 53과 us-east-1의 ACM 인증서가 필요하다.
-- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다.
+- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다. 대신 예산을 넘으면 배포를 끄는 차단기를 둔다([ADR 0005](decisions/0005-budget-breaker.md)).
 - 접속 로그: CloudFront 표준 로그는 S3 저장 요금이 들고, 한 사람이 쓰는 앱에서 볼 일이 적다.

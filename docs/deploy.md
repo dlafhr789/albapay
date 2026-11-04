@@ -119,6 +119,8 @@ terraform apply app.tfplan
 
 `terraform.tfvars`에 `alert_email`을 넣으면 AWS Budgets 월 예산(기본 5달러)을 만든다. 이번 달 예상 비용이 80%를 넘을 것 같을 때와 실제 비용이 예산을 넘었을 때 메일이 온다.
 
+실제 비용이 예산을 넘으면 메일과 함께 CloudFront 배포를 자동으로 꺼서 요금을 멈춘다. 다시 켜는 방법은 [모니터링 문서](monitoring.md#예산-초과-차단기)에 있다.
+
 같은 주소로 CloudWatch 알람 메일도 받는다. 처음 `apply`하면 AWS Notifications에서 구독 확인 메일이 오고, **Confirm subscription**을 눌러야 알람 메일이 오기 시작한다. 알람 목록과 알림을 받았을 때 할 일은 [모니터링 문서](monitoring.md)에 있다.
 
 - 평소 요금이 상시 무료 한도 안이라서, 요금이 나오기 시작하면 설정 실수나 비정상 호출일 가능성이 높다.
