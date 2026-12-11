@@ -4,7 +4,7 @@
 
 ## 진행 중
 
-- Claude 커스텀 커넥터로 쓰는 MCP 서버: 근무 조회·추가·수정·삭제 도구, MCP 전용 토큰, CloudFront 경로
+진행 중인 작업 없음.
 
 ## 2026-12-11
 
@@ -14,6 +14,11 @@
 - MCP 토큰(`issue-token mcp`): 앱 토큰과 따로 만들어 `x-api-key` 헤더로 받는다. 새어도 웹앱 API는 열리지 않고 근무 기록만 바꿀 수 있다
 - 로컬 API 서버가 `/mcp`에 MCP 서버도 띄운다
 
+### 인프라
+
+- MCP 함수(`albapay-mcp`)와 CloudFront `/mcp` 동작: Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아 OAC 뒤의 API 함수로 받을 수 없어서, 인증 방식이 `NONE`인 Function URL을 따로 두고 함수 안에서 MCP 토큰을 확인한다. 캐시하지 않고 보안 헤더는 그대로 붙인다. 테이블 권한은 근무를 읽고 쓰는 GetItem, Query, PutItem, DeleteItem뿐이다 ([ADR 0005](docs/decisions/0005-mcp-server-static-token.md))
+- Terraform 출력 `mcp_url`과 구성 테스트: `/mcp` 동작, 인증 없는 Function URL이 MCP 함수에만 붙는지 검사한다
+
 ### 변경
 
 - 근무 추가·수정·삭제 규칙을 라우트에서 `packages/api/src/shifts.ts`로 옮김. 웹앱 API 동작은 같다
@@ -21,6 +26,7 @@
 ### 문서
 
 - MCP 서버 문서(`docs/mcp.md`)
+- 배포 문서에 Claude 커넥터 등록과 연결 확인 방법, 아키텍처 문서에 `/mcp` 요청 흐름 추가
 
 ## 2026-11-04
 

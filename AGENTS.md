@@ -8,6 +8,7 @@
 
 - 근무를 기록하면 기본급, 주휴수당, 공제를 계산한다.
 - 근무 일정을 iCalendar(.ics) 구독 URL로 내보내서 애플 캘린더에 표시한다.
+- MCP 서버를 Claude 커스텀 커넥터로 등록해서 대화로 근무를 고친다.
 - 앱스토어 서명 없이 쓰기 위해 네이티브 앱이 아니라 PWA로 만든다.
 - AWS 서버리스(CloudFront, S3, Lambda Function URL, DynamoDB, EventBridge Scheduler)에 Terraform으로 배포한다.
 - 공개 저장소이고 포트폴리오로도 쓰인다.
@@ -84,6 +85,9 @@ Docker 이미지를 받을 수 없는 환경에서는 `pip install "moto[server]
   - 웹앱에 인라인 스크립트, 인라인 `<style>`, 외부 폰트를 넣지 않는다. 글꼴은 npm 패키지 `pretendard`의 가변 글꼴을 직접 내보낸다.
   - 웹앱은 시작할 때 zod를 `jitless`로 둔다(`packages/web/src/zod.ts`). zod가 `new Function`이 되는지 시험하면 CSP가 위반으로 기록한다.
 - Lambda는 CloudFront 배포 하나에만 `lambda:InvokeFunctionUrl`과 `lambda:InvokeFunction` 두 권한을 준다. 둘 중 하나라도 빠지면 CloudFront를 거친 요청도 403이다.
+- 예외는 MCP 함수(`mcp`) 하나다. Claude의 MCP 클라이언트가 본문 SHA-256 헤더를 붙이지 않아서 Function URL 인증 방식이 `NONE`이고, 함수 안에서 `x-api-key`의 MCP 토큰을 확인한다(ADR 0005).
+  - MCP 도구는 근무 조회·추가·수정·삭제만 둔다. 설정, 시급, 반복 규칙, 정산 확정을 도구로 내놓으려면 먼저 ADR을 쓴다.
+  - 근무를 바꾸는 규칙은 `packages/api/src/shifts.ts` 하나에 둔다. 웹앱 API와 MCP 도구가 함께 쓴다.
 - 배포는 루트가 아니라 배포용 IAM 사용자(`PowerUserAccess` + `infra/deployer-policy.json`)가 `aws login`의 짧은 수명 자격 증명으로 한다. 새 IAM 역할은 이름을 `albapay-`로 시작해야 이 사용자가 만들 수 있다.
 - 버킷 이름은 계정 ID 대신 `bucket_prefix`의 난수 접미사로 정한다. 상태 버킷 이름은 커밋하지 않는 `infra/app/backend.hcl`로 넘긴다.
 

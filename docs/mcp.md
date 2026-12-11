@@ -2,6 +2,26 @@
 
 Claude에 커스텀 커넥터로 등록하면 대화로 근무를 조회·추가·수정·삭제할 수 있다. 서버는 `/mcp` 하나로 MCP Streamable HTTP 요청을 받고, 요청마다 `x-api-key` 헤더의 MCP 토큰을 확인한다. 근무를 바꾸는 규칙은 웹앱 API와 같은 코드(`packages/api/src/shifts.ts`)를 쓴다. 이렇게 정한 이유는 [ADR 0005](decisions/0005-mcp-server-static-token.md)에 있다.
 
+```mermaid
+sequenceDiagram
+  participant C as Claude
+  participant CF as CloudFront /mcp
+  participant L as Lambda mcp
+  participant D as DynamoDB
+
+  C->>CF: POST /mcp, x-api-key, JSON-RPC
+  CF->>L: Function URL (인증 NONE)
+  L->>D: GetItem CONFIG / TOKEN#mcp
+  alt 토큰이 없거나 틀림
+    L-->>C: 401
+  else 맞음
+    L->>D: 근무 읽기·쓰기 (웹앱 API와 같은 함수)
+    L-->>C: 200 JSON-RPC 응답
+  end
+```
+
+Claude에 등록하는 방법은 [배포 문서의 Claude 커넥터](deploy.md#7-claude-커넥터)에 있다.
+
 ## 인증
 
 - MCP 토큰은 앱 토큰, 캘린더 토큰과 따로 만든다. 서버에는 SHA-256 해시만 `CONFIG` / `TOKEN#mcp`에 저장한다.
