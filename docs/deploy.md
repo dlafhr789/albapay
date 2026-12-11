@@ -271,6 +271,7 @@ gh variable set MONTHLY_BUDGET_USD --env production --body 5
 ### 배포가 실패하면
 
 - **차단기 확인에서 실패**: CloudFront 배포가 꺼져 있다. 예산 초과 차단기가 돌았을 수 있다. [모니터링 문서](monitoring.md#다시-켜기)대로 로컬에서 다시 켠 뒤, 실패한 작업을 **Re-run jobs**로 다시 돌린다.
+- **AWS 자격 증명에서 `Not authorized to perform sts:AssumeRoleWithWebIdentity`**: 토큰의 `sub`가 배포 역할의 신뢰 조건과 다르다. `gh api repos/dlafhr789/albapay/actions/oidc/customization/sub`의 `sub_claim_prefix`가 `infra/ci`의 `github_subject_repository` 앞에 `repo:`를 붙인 값과 같은지 본다. 저장소를 새로 만들면 저장소 ID가 바뀐다.
 - **상태 잠금에서 실패**: 로컬에서 `apply`하는 중이었다. 로컬 작업이 끝난 뒤 다시 돌린다.
 
 ## 8. Claude 커넥터

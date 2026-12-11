@@ -30,7 +30,7 @@ run "deploy_role" {
     condition = (
       one(data.aws_iam_policy_document.deploy_trust.statement).actions == toset(["sts:AssumeRoleWithWebIdentity"]) &&
       anytrue([for c in one(data.aws_iam_policy_document.deploy_trust.statement).condition :
-      c.variable == "token.actions.githubusercontent.com:sub" && c.test == "StringEquals" && c.values == tolist(["repo:dlafhr789/albapay:environment:production"])]) &&
+      c.variable == "token.actions.githubusercontent.com:sub" && c.test == "StringEquals" && c.values == tolist(["repo:dlafhr789@82028430/albapay@1440541431:environment:production"])]) &&
       anytrue([for c in one(data.aws_iam_policy_document.deploy_trust.statement).condition :
       c.variable == "token.actions.githubusercontent.com:aud" && c.values == tolist(["sts.amazonaws.com"])])
     )
