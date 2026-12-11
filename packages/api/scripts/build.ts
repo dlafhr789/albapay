@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 export const ENTRY_POINTS = {
   api: 'src/handler.ts',
   materializer: 'src/materializer.ts',
+  breaker: 'src/breaker.ts',
 } as const;
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));

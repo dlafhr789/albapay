@@ -5,7 +5,7 @@ output "table_name" {
 
 output "lambda_functions" {
   description = "Lambda 함수 이름"
-  value       = { for key, fn in aws_lambda_function.this : key => fn.function_name }
+  value       = merge({ for key, fn in aws_lambda_function.this : key => fn.function_name }, { breaker = aws_lambda_function.breaker.function_name })
 }
 
 output "url" {
@@ -21,4 +21,9 @@ output "distribution_id" {
 output "web_bucket" {
   description = "웹앱 정적 파일을 올리는 버킷"
   value       = aws_s3_bucket.web.bucket
+}
+
+output "dashboard_url" {
+  description = "CloudWatch 대시보드 주소. AWS 콘솔에 로그인한 브라우저에서 연다"
+  value       = "https://${var.region}.console.aws.amazon.com/cloudwatch/home?region=${var.region}#dashboards/dashboard/${aws_cloudwatch_dashboard.main.dashboard_name}"
 }

@@ -42,4 +42,9 @@ describe('Lambda bundles', () => {
     const bundle = require(join(outdir, 'materializer', 'index.cjs')) as { handler: unknown };
     expect(typeof bundle.handler).toBe('function');
   });
+
+  it('exports a handler from the bundled breaker', () => {
+    const bundle = require(join(outdir, 'breaker', 'index.cjs')) as { handler: unknown };
+    expect(typeof bundle.handler).toBe('function');
+  });
 });
