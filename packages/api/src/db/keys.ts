@@ -6,7 +6,8 @@ export const CONFIG_PK = 'CONFIG';
 export const PAYSLIP_PK = 'PAYSLIP';
 export const RULE_PK = 'RULE';
 
-export type TokenKind = 'api' | 'cal';
+/** api: 웹앱, cal: 캘린더 구독 주소, mcp: Claude 커넥터 */
+export type TokenKind = 'api' | 'cal' | 'mcp';
 
 export interface ItemKey {
   PK: string;

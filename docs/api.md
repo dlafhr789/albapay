@@ -1,6 +1,6 @@
 # API
 
-앱의 요청은 CloudFront 도메인의 `/api/*`로 보내고 JSON으로 주고받는다. 캘린더 앱이 받아 가는 피드만 `/cal/*`에 따로 있다([캘린더 구독](#캘린더-구독)). 요청·응답 스키마는 [`packages/shared/src/api.ts`](../packages/shared/src/api.ts)에 있고 웹과 Lambda가 같은 정의를 쓴다. 응답에는 `Cache-Control: no-store`가 붙는다.
+앱의 요청은 CloudFront 도메인의 `/api/*`로 보내고 JSON으로 주고받는다. 캘린더 앱이 받아 가는 피드만 `/cal/*`에 따로 있다([캘린더 구독](#캘린더-구독)). Claude 커넥터가 쓰는 MCP 서버는 [mcp.md](mcp.md)에 있다. 요청·응답 스키마는 [`packages/shared/src/api.ts`](../packages/shared/src/api.ts)에 있고 웹과 Lambda가 같은 정의를 쓴다. 응답에는 `Cache-Control: no-store`가 붙는다.
 
 ## 인증
 

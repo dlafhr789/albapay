@@ -8,6 +8,7 @@
 
 - 근무를 기록하면 기본급, 주휴수당, 공제를 계산한다.
 - 근무 일정을 iCalendar(.ics) 구독 URL로 내보내서 애플 캘린더에 표시한다.
+- MCP 서버를 Claude 커스텀 커넥터로 등록해서 대화로 근무를 고친다.
 - 앱스토어 서명 없이 쓰기 위해 네이티브 앱이 아니라 PWA로 만든다.
 - AWS 서버리스(CloudFront, S3, Lambda Function URL, DynamoDB, EventBridge Scheduler)에 Terraform으로 배포한다.
 - 공개 저장소이고 포트폴리오로도 쓰인다.
@@ -25,7 +26,7 @@ pnpm 모노레포로 만든다. 아직 없는 폴더는 처음 필요할 때 만
 
 ```
 packages/shared   급여 계산 엔진(DB에 의존하지 않는 순수 함수), zod 스키마
-packages/api      Lambda 핸들러
+packages/api      Lambda 핸들러 (웹앱 API, 매일 도는 작업, MCP 서버)
 packages/web      React + TypeScript + Vite PWA
 infra/bootstrap   Terraform 상태를 담는 S3 버킷
 infra/app         배포 리소스 전체
@@ -42,7 +43,7 @@ pnpm typecheck
 pnpm test             # 단위 테스트. DB 없이 돈다
 docker compose up -d  # DynamoDB Local (localhost:8000)
 pnpm test:int         # 통합 테스트. DYNAMODB_ENDPOINT로 다른 엔드포인트를 쓸 수 있다
-pnpm --filter @albapay/api dev    # 로컬 API 서버 (127.0.0.1:8787, DynamoDB Local, 토큰 local-dev-token)
+pnpm --filter @albapay/api dev    # 로컬 API 서버 (127.0.0.1:8787, DynamoDB Local, 토큰 local-dev-token). /mcp에 MCP 서버도 띄운다
 pnpm --filter @albapay/web dev    # 웹앱 개발 서버 (localhost:5173, /api는 위 서버로)
 pnpm --filter @albapay/api build  # Lambda 배포 묶음. packages/api/dist/<함수>/index.cjs
 pnpm --filter @albapay/web upload # 웹앱 빌드 후 S3에 올리고 CloudFront 캐시 비우기 (AWS_PROFILE 필요)
@@ -87,6 +88,9 @@ Docker 이미지를 받을 수 없는 환경에서는 `pip install "moto[server]
   - 웹앱에 인라인 스크립트, 인라인 `<style>`, 외부 폰트를 넣지 않는다. 글꼴은 npm 패키지 `pretendard`의 가변 글꼴을 직접 내보낸다.
   - 웹앱은 시작할 때 zod를 `jitless`로 둔다(`packages/web/src/zod.ts`). zod가 `new Function`이 되는지 시험하면 CSP가 위반으로 기록한다.
 - Lambda는 CloudFront 배포 하나에만 `lambda:InvokeFunctionUrl`과 `lambda:InvokeFunction` 두 권한을 준다. 둘 중 하나라도 빠지면 CloudFront를 거친 요청도 403이다.
+- 예외는 MCP 함수(`mcp`) 하나다. Claude의 MCP 클라이언트가 본문 SHA-256 헤더를 붙이지 않아서 Function URL 인증 방식이 `NONE`이고, 함수 안에서 `x-api-key`의 MCP 토큰을 확인한다([ADR 0007](docs/decisions/0007-mcp-server-static-token.md)).
+  - MCP 도구는 근무 조회·추가·수정·삭제만 둔다. 설정, 시급, 반복 규칙, 정산 확정을 도구로 내놓으려면 먼저 ADR을 쓴다.
+  - 근무를 바꾸는 규칙은 `packages/api/src/shifts.ts` 하나에 둔다. 웹앱 API와 MCP 도구가 함께 쓴다.
 - 배포는 `main`에 병합하면 GitHub Actions가 OIDC 역할(`albapay-github-deploy`, `infra/ci`)로 한다. 액세스 키를 저장하지 않는다([ADR 0006](docs/decisions/0006-github-actions-oidc-deploy.md)).
   - 로컬 배포는 루트가 아니라 배포용 IAM 사용자(`PowerUserAccess` + `infra/deployer-policy.json`)가 `aws login`의 짧은 수명 자격 증명으로 한다. `infra/ci`를 바꿀 때와 차단기가 돈 뒤 배포를 다시 켤 때만 한다.
   - 새 IAM 역할은 이름을 `albapay-`로 시작해야 두 배포 주체가 만들 수 있다.

@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 export const ENTRY_POINTS = {
   api: 'src/handler.ts',
   materializer: 'src/materializer.ts',
+  mcp: 'src/mcpHandler.ts',
   breaker: 'src/breaker.ts',
 } as const;
 

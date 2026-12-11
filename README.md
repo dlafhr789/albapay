@@ -17,6 +17,7 @@
 
 - 프론트엔드: React + TypeScript PWA. 아이폰 홈 화면에 추가해서 앱처럼 쓴다. 네이티브 앱은 무료 서명이 7일마다 만료돼서 쓰지 않았다.
 - 캘린더: 근무 일정을 iCalendar(.ics) 구독 URL로 내보내고, 애플 캘린더가 이 URL을 주기적으로 다시 받아온다. 그래서 캘린더 쪽은 읽기 전용이다.
+- Claude 커넥터: MCP 서버를 Claude에 커스텀 커넥터로 등록하면 "토요일에 대타 하나 추가해 줘"처럼 말로 근무를 조회·추가·수정·삭제한다. [docs/mcp.md](docs/mcp.md)
 - 백엔드: AWS Lambda와 DynamoDB. CloudFront 뒤에서만 호출된다.
 - 인프라: Terraform으로 관리한다.
 

@@ -6,6 +6,7 @@
 flowchart LR
   browser["브라우저 (PWA)"]
   calapp["캘린더 앱<br/>구독"]
+  claude["Claude<br/>커스텀 커넥터"]
 
   subgraph aws["AWS (ap-northeast-2, CloudFront는 전역)"]
     cf["CloudFront<br/>보안 헤더"]
@@ -15,13 +16,19 @@ flowchart LR
     ddb[("DynamoDB<br/>테이블 1개")]
     sched["EventBridge Scheduler<br/>매일 04:00 서울"]
     mat["Lambda materializer"]
+    mcpurl["Lambda Function URL<br/>NONE"]
+    mcp["Lambda mcp<br/>MCP 서버"]
   end
 
   browser -- "HTTPS" --> cf
   calapp -- "HTTPS, 주기적으로" --> cf
+  claude -- "HTTPS, x-api-key" --> cf
   cf -- "그 외 경로, OAC 서명" --> s3
   cf -- "/api/*, /cal/*, OAC 서명" --> url
+  cf -- "/mcp, 서명 없음" --> mcpurl
   url --> api
+  mcpurl --> mcp
+  mcp --> ddb
   api --> ddb
   sched --> mat
   mat --> ddb
@@ -38,6 +45,8 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 
 이렇게 정한 이유는 [ADR 0002](decisions/0002-cloudfront-lambda-function-url-oac.md)에 있다.
 
+Claude 커넥터가 부르는 MCP 서버(`/mcp`)는 2단계가 다르다. Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아서 OAC 서명을 쓸 수 없다. 그래서 MCP 함수의 Function URL은 인증 방식이 `NONE`이고, 함수 안에서 `x-api-key` 헤더의 MCP 토큰을 앱 토큰과 같은 방식으로 확인한다. 이 Function URL은 CloudFront를 거치지 않고도 부를 수 있지만 토큰 확인은 똑같이 거친다. MCP 함수는 근무만 읽고 쓰며, 테이블 권한도 GetItem, Query, PutItem, DeleteItem뿐이다. 이유는 [ADR 0007](decisions/0007-mcp-server-static-token.md)에 있다.
+
 캘린더 구독 피드(`/cal/<토큰>.ics`)는 1, 2단계가 같고, 3단계에서 헤더 대신 주소 안의 토큰을 확인한다. 캘린더 앱은 요청에 헤더를 붙일 수 없기 때문이다. 이 토큰은 앱 토큰과 따로 만들어서 피드를 읽는 일만 할 수 있고, 틀리면 경로가 없을 때와 똑같이 404다. CloudFront의 `/cal/*` 동작은 GET과 HEAD만 받고 캐시하지 않는다. 이유는 [ADR 0004](decisions/0004-calendar-feed-token-in-url.md)에 있다.
 
 ## 리소스
@@ -45,10 +54,11 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 | 리소스 | 하는 일 | 설정 |
 | --- | --- | --- |
 | CloudFront | 웹앱과 API를 한 도메인으로 내보낸다 | `PriceClass_200`(한국 엣지 포함), HTTP/2·3, 기본 인증서 |
-| CloudFront 함수 | 확장자 없는 웹앱 경로를 `/index.html`로 바꾼다 | S3 쪽 동작에만 붙는다. `/api/*`와 `/cal/*`에는 붙지 않는다 |
+| CloudFront 함수 | 확장자 없는 웹앱 경로를 `/index.html`로 바꾼다 | S3 쪽 동작에만 붙는다. `/api/*`, `/cal/*`, `/mcp`에는 붙지 않는다 |
 | S3 웹 버킷 | 웹앱 정적 파일 | 공개 접근 차단, 이 배포만 읽기 허용 |
 | Lambda `api` | API와 캘린더 피드 | Node.js 24, arm64, 512MB |
 | Lambda `materializer` | 반복 규칙의 근무를 90일 앞까지 채운다 | Node.js 24, arm64, 256MB |
+| Lambda `mcp` | Claude 커넥터용 MCP 서버 | Node.js 24, arm64, 512MB. Function URL 인증 `NONE` |
 | DynamoDB | 모든 데이터 | 프로비저닝 읽기·쓰기 각 10, 시점 복구, 삭제 방지 |
 | EventBridge Scheduler | materializer를 매일 부른다 | `cron(0 4 * * ? *)`, Asia/Seoul |
 | CloudWatch Logs | Lambda 로그 | JSON 형식, 30일 보관 |
@@ -67,7 +77,7 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 
 ## 응답 헤더
 
-CloudFront 응답 헤더 정책이 웹앱, API, 캘린더 피드 응답에 모두 붙인다.
+CloudFront 응답 헤더 정책이 웹앱, API, 캘린더 피드, MCP 응답에 모두 붙인다.
 
 | 헤더 | 값 | 이유 |
 | --- | --- | --- |
@@ -99,5 +109,5 @@ PR은 검사만 돌고 AWS 자격 증명을 받지 못한다. 배포 역할의 �
 ## 하지 않은 것
 
 - 사용자 도메인: CloudFront 기본 도메인(`*.cloudfront.net`)을 쓴다. 도메인을 붙이려면 Route 53과 us-east-1의 ACM 인증서가 필요하다.
-- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다. 대신 예산을 넘으면 배포를 끄는 차단기를 둔다([ADR 0005](decisions/0005-budget-breaker.md)).
+- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다. 대신 예산을 넘으면 배포를 끄는 차단기를 둔다([ADR 0005](decisions/0005-budget-breaker.md)). MCP 함수의 Function URL을 직접 부르는 요청은 CloudFront를 거치지 않아서 막지 않는다([ADR 0007](decisions/0007-mcp-server-static-token.md)).
 - 접속 로그: CloudFront 표준 로그는 S3 저장 요금이 들고, 한 사람이 쓰는 앱에서 볼 일이 적다.

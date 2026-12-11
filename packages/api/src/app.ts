@@ -1,28 +1,14 @@
 import { Hono } from 'hono';
 import { ulid } from 'ulid';
-import { PayrollConfigError, type ApiErrorBody } from '@albapay/shared';
-import { StoreError } from './db/errors';
+import type { ApiErrorBody } from '@albapay/shared';
 import type { AppDeps } from './deps';
 import { requireApiToken } from './http/auth';
-import { ApiError } from './http/errors';
+import { toApiError } from './http/errors';
 import { calendarFeedRoutes, calendarRoutes } from './routes/calendar';
 import { configRoutes } from './routes/config';
 import { payrollRoutes } from './routes/payroll';
 import { ruleRoutes } from './routes/rules';
 import { shiftRoutes } from './routes/shifts';
-
-function toApiError(error: unknown): ApiError | null {
-  if (error instanceof ApiError) return error;
-  if (error instanceof StoreError) {
-    return error.code === 'NOT_FOUND'
-      ? new ApiError(404, 'NOT_FOUND', error.message)
-      : new ApiError(409, 'VERSION_CONFLICT', error.message);
-  }
-  if (error instanceof PayrollConfigError) {
-    return new ApiError(409, 'NOT_CONFIGURED', error.message);
-  }
-  return null;
-}
 
 export function createApp(
   deps: Pick<AppDeps, 'store'> & Partial<Omit<AppDeps, 'store'>>,

@@ -1,4 +1,4 @@
-# Lambda 함수 두 개: 웹앱의 API와 매일 새벽 근무를 채우는 작업.
+# Lambda 함수 세 개: 웹앱의 API, 매일 새벽 근무를 채우는 작업, Claude 커넥터가 부르는 MCP 서버.
 # 코드는 packages/api/dist에 미리 빌드해 둬야 한다(pnpm --filter @albapay/api build).
 
 locals {
@@ -12,6 +12,11 @@ locals {
       description = "반복 규칙의 근무를 90일 앞까지 채운다. 매일 새벽 4시(서울)에 돈다"
       memory_size = 256
       timeout     = 120
+    }
+    mcp = {
+      description = "Claude 커넥터용 MCP 서버. x-api-key의 MCP 토큰으로 확인한다"
+      memory_size = 512
+      timeout     = 10
     }
   }
 
@@ -30,6 +35,13 @@ locals {
       "dynamodb:Query",
       "dynamodb:PutItem",
       "dynamodb:UpdateItem",
+      "dynamodb:DeleteItem",
+    ]
+    # 근무만 읽고 쓴다. 근무 수정은 조건부 PutItem, 날짜 이동은 Put과 Delete를 묶은 트랜잭션이다.
+    mcp = [
+      "dynamodb:GetItem",
+      "dynamodb:Query",
+      "dynamodb:PutItem",
       "dynamodb:DeleteItem",
     ]
   }

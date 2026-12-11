@@ -109,9 +109,10 @@ terraform apply app.tfplan
 | DynamoDB 테이블 | 프로비저닝 읽기·쓰기 각 10, 시점 복구, 삭제 방지 | 상시 무료 한도(각 25) 안에서 고정 비용 0원. 실수로 지우거나 덮어쓴 데이터를 35일 안으로 되돌릴 수 있다 |
 | Lambda `api` | Node.js 24, arm64, 512MB, 10초 | 웹앱 API. 메모리를 늘리면 CPU도 늘어서 콜드 스타트가 짧아진다 |
 | Lambda `materializer` | Node.js 24, arm64, 256MB, 120초 | 반복 규칙의 근무를 채운다. 규칙을 처음 펼칠 때 근무 수십 건을 차례로 쓴다 |
+| Lambda `mcp` | Node.js 24, arm64, 512MB, 10초 | Claude 커넥터용 MCP 서버. Function URL은 인증 없이 받고 함수 안에서 MCP 토큰을 확인한다 |
 | 로그 그룹 | 30일 보관 | 함수가 처음 로그를 쓸 때 자동으로 생기는 로그 그룹은 보관 기간이 무제한이다 |
 | EventBridge Scheduler | 매일 04:00 Asia/Seoul | 서울 시간대로 지정해서 UTC 변환을 하지 않는다 |
-| CloudFront | `/api/*`는 Lambda, 그 외는 S3 | 웹앱과 API를 한 도메인으로 내보낸다. 처음 만들거나 바꾸면 전 세계 엣지에 퍼지는 데 몇 분 걸린다 |
+| CloudFront | `/api/*`·`/cal/*`는 Lambda `api`, `/mcp`는 Lambda `mcp`, 그 외는 S3 | 웹앱과 API를 한 도메인으로 내보낸다. 처음 만들거나 바꾸면 전 세계 엣지에 퍼지는 데 몇 분 걸린다 |
 | CloudFront 함수 | S3 쪽 요청에서 확장자 없는 경로를 `/index.html`로 | 화면 주소(`/payroll`)에서 새로 고쳐도 같은 화면이 열린다 |
 | S3 웹 버킷 | 공개 접근 차단 | 이 CloudFront 배포만 읽을 수 있다 |
 
@@ -272,11 +273,48 @@ gh variable set MONTHLY_BUDGET_USD --env production --body 5
 - **차단기 확인에서 실패**: CloudFront 배포가 꺼져 있다. 예산 초과 차단기가 돌았을 수 있다. [모니터링 문서](monitoring.md#다시-켜기)대로 로컬에서 다시 켠 뒤, 실패한 작업을 **Re-run jobs**로 다시 돌린다.
 - **상태 잠금에서 실패**: 로컬에서 `apply`하는 중이었다. 로컬 작업이 끝난 뒤 다시 돌린다.
 
+## 8. Claude 커넥터
+
+Claude에서 말로 근무를 조회하고 고칠 수 있게 MCP 서버를 커스텀 커넥터로 등록한다. 도구와 동작은 [mcp.md](mcp.md)에, 인증을 이렇게 정한 이유는 [ADR 0007](decisions/0007-mcp-server-static-token.md)에 있다.
+
+MCP 토큰을 발급하고 서버 주소를 확인한다. 토큰은 앱 토큰과 따로라서, 이 토큰으로는 웹앱 API를 쓸 수 없다.
+
+```bash
+TABLE_NAME=$(terraform -chdir=infra/app output -raw table_name) \
+  pnpm --filter @albapay/api issue-token mcp
+terraform -chdir=infra/app output -raw mcp_url
+```
+
+claude.ai의 커넥터 화면(**설정** → **커넥터**)에서 **추가** → **커스텀 커넥터 추가**를 누른다. 개인 플랜 기준이고, 화면의 이름은 Claude 앱 버전에 따라 조금씩 다르다.
+
+1. 서버 주소에 `mcp_url` 출력(`https://<CloudFront 도메인>/mcp`)을 넣고 **계속**을 누른다.
+2. 인증 방식에서 **API key**를 고르고 토큰을 넣는다. **Send as**는 `x-api-key`를 고른다. **API key**가 없는 화면이면 **No sign-in**을 고른 뒤 **Request headers**에 이름 `x-api-key`, 값으로 토큰을 넣는다.
+3. **추가**를 누른다. 등록한 커넥터는 Claude 데스크톱·모바일 앱에서도 쓸 수 있다.
+
+Claude Code에서는 이렇게 등록한다. 토큰이 셸 기록에 남지 않게 `read -s`로 입력받는다.
+
+```bash
+read -rs ALBAPAY_MCP_TOKEN
+claude mcp add --transport http albapay "$(terraform -chdir=infra/app output -raw mcp_url)" --header "x-api-key: $ALBAPAY_MCP_TOKEN"
+```
+
+커넥터 설정은 추가한 뒤에 바꿀 수 없다. 토큰을 새로 발급하면 이전 토큰은 바로 `401`이 되므로, 커넥터를 지우고 새 토큰으로 다시 추가한다.
+
+연결을 확인한다. 토큰 없이 부르면 `401`, 토큰을 넣고 `initialize`를 보내면 `200`과 `"serverInfo":{"name":"albapay"`가 나와야 한다.
+
+```bash
+export ALBAPAY_MCP_URL=$(terraform -chdir=infra/app output -raw mcp_url)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$ALBAPAY_MCP_URL"
+curl -s -X POST "$ALBAPAY_MCP_URL" -H "x-api-key: $ALBAPAY_MCP_TOKEN" \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
 ## 구성 검사
 
 PR을 올리거나 `main`에 병합하면 GitHub Actions(`.github/workflows/ci.yml`)가 아래 검사와 타입 검사, 단위·통합 테스트, 빌드를 모두 돌린다. 통합 테스트는 작업 안에 DynamoDB Local 컨테이너를 띄워서 돈다. 로컬에서 같은 검사를 돌리는 방법은 이렇다.
 
-`infra/app/tests`의 테스트는 AWS 공급자를 가짜로 바꿔서 계정 없이 돈다. Function URL 인증 방식, CloudFront 권한, `/api/*`·`/cal/*` 캐시 정책 같은 보안 설정이 바뀌면 실패한다.
+`infra/app/tests`의 테스트는 AWS 공급자를 가짜로 바꿔서 계정 없이 돈다. Function URL 인증 방식, CloudFront 권한, `/api/*`·`/cal/*`·`/mcp` 캐시 정책 같은 보안 설정이 바뀌면 실패한다. 인증 없이 받는 Function URL이 MCP 함수가 아닌 다른 함수에 붙어도 실패한다.
 
 ```bash
 terraform -chdir=infra/app init -backend=false

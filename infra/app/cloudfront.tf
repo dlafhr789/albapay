@@ -2,9 +2,10 @@
 #
 #   /api/*  -> Lambda Function URL (AWS_IAM, OAC가 SigV4로 서명)
 #   /cal/*  -> 같은 Lambda Function URL. 캘린더 구독 피드
+#   /mcp    -> MCP 함수의 Function URL (NONE, OAC 없음). Claude 커넥터
 #   그 외   -> S3 웹 버킷 (OAC)
 #
-# 구성을 이렇게 정한 이유는 docs/decisions/0002에 있다.
+# 구성을 이렇게 정한 이유는 docs/decisions/0002와 0007에 있다.
 
 # ── API 오리진 ───────────────────────────────────────────
 
@@ -35,6 +36,34 @@ resource "aws_lambda_permission" "cloudfront_invoke" {
   invoked_via_function_url = true
 }
 
+# ── MCP 오리진 ───────────────────────────────────────────
+
+# Claude의 MCP 클라이언트는 본문 SHA-256 헤더(x-amz-content-sha256)를 붙이지 않는다.
+# OAC가 서명한 POST는 이 헤더가 없으면 Lambda가 거부하므로, MCP 함수는 OAC 없이 받고
+# 함수 안에서 x-api-key의 MCP 토큰을 확인한다(docs/decisions/0007).
+resource "aws_lambda_function_url" "mcp" {
+  function_name      = aws_lambda_function.this["mcp"].function_name
+  authorization_type = "NONE"
+  invoke_mode        = "BUFFERED"
+}
+
+# 인증 방식이 NONE인 Function URL도 두 권한이 모두 있어야 호출된다.
+resource "aws_lambda_permission" "mcp_function_url" {
+  statement_id           = "AllowPublicInvokeFunctionUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.this["mcp"].function_name
+  principal              = "*"
+  function_url_auth_type = "NONE"
+}
+
+resource "aws_lambda_permission" "mcp_invoke" {
+  statement_id             = "AllowPublicInvokeFunction"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.this["mcp"].function_name
+  principal                = "*"
+  invoked_via_function_url = true
+}
+
 resource "aws_cloudfront_origin_access_control" "api" {
   name                              = "${var.name}-api"
   description                       = "Lambda Function URL 요청 서명"
@@ -62,7 +91,7 @@ data "aws_cloudfront_cache_policy" "optimized" {
 }
 
 # Host만 빼고 헤더, 쿼리 문자열, 쿠키를 모두 넘긴다. Host를 넘기면 Lambda URL이 자기 도메인이 아니라서 거부한다.
-# X-App-Token과 x-amz-content-sha256도 이 정책으로 넘어간다.
+# X-App-Token, x-amz-content-sha256, MCP의 x-api-key도 이 정책으로 넘어간다.
 data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
   name = "Managed-AllViewerExceptHostHeader"
 }
@@ -155,6 +184,18 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  origin {
+    origin_id   = "mcp"
+    domain_name = split("/", aws_lambda_function_url.mcp.function_url)[2]
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "web"
     viewer_protocol_policy     = "redirect-to-https"
@@ -190,6 +231,20 @@ resource "aws_cloudfront_distribution" "main" {
     target_origin_id           = "api"
     viewer_protocol_policy     = "https-only"
     allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
+  # Claude 커넥터의 MCP 요청. 모든 메시지가 POST 본문이고, 응답은 근무 기록이라 캐시하지 않는다.
+  # x-api-key 헤더는 원본 요청 정책으로 그대로 넘어간다.
+  ordered_cache_behavior {
+    path_pattern               = "/mcp"
+    target_origin_id           = "mcp"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
