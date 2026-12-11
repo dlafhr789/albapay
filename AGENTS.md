@@ -25,7 +25,7 @@ pnpm 모노레포로 만든다. 아직 없는 폴더는 처음 필요할 때 만
 
 ```
 packages/shared   급여 계산 엔진(DB에 의존하지 않는 순수 함수), zod 스키마
-packages/api      Lambda 핸들러
+packages/api      Lambda 핸들러 (웹앱 API, 매일 도는 작업, MCP 서버)
 packages/web      React + TypeScript + Vite PWA
 infra/bootstrap   Terraform 상태를 담는 S3 버킷
 infra/app         배포 리소스 전체
@@ -41,7 +41,7 @@ pnpm typecheck
 pnpm test             # 단위 테스트. DB 없이 돈다
 docker compose up -d  # DynamoDB Local (localhost:8000)
 pnpm test:int         # 통합 테스트. DYNAMODB_ENDPOINT로 다른 엔드포인트를 쓸 수 있다
-pnpm --filter @albapay/api dev    # 로컬 API 서버 (127.0.0.1:8787, DynamoDB Local, 토큰 local-dev-token)
+pnpm --filter @albapay/api dev    # 로컬 API 서버 (127.0.0.1:8787, DynamoDB Local, 토큰 local-dev-token). /mcp에 MCP 서버도 띄운다
 pnpm --filter @albapay/web dev    # 웹앱 개발 서버 (localhost:5173, /api는 위 서버로)
 pnpm --filter @albapay/api build  # Lambda 배포 묶음. packages/api/dist/<함수>/index.cjs
 pnpm --filter @albapay/web upload # 웹앱 빌드 후 S3에 올리고 CloudFront 캐시 비우기 (AWS_PROFILE 필요)

@@ -6,6 +6,22 @@
 
 - Claude 커스텀 커넥터로 쓰는 MCP 서버: 근무 조회·추가·수정·삭제 도구, MCP 전용 토큰, CloudFront 경로
 
+## 2026-12-11
+
+### 추가
+
+- MCP 서버(`packages/api/src/mcp`): Claude 커스텀 커넥터로 근무를 조회·추가·수정·삭제하는 도구 네 개. 근무를 바꾸는 규칙은 웹앱 API와 같은 함수를 써서 확정 기간 잠금, `version` 확인, 규칙 근무를 빠진 날로 바꾸는 처리가 같다. 수정 도구는 바꿀 필드만 받아서 모델이 다른 필드를 빠뜨려 지우는 실수를 막는다. Lambda에 맞게 세션 없이 JSON으로 응답하고, 연결할 때 서울 기준 오늘 날짜를 알려 준다 ([ADR 0005](docs/decisions/0005-mcp-server-static-token.md))
+- MCP 토큰(`issue-token mcp`): 앱 토큰과 따로 만들어 `x-api-key` 헤더로 받는다. 새어도 웹앱 API는 열리지 않고 근무 기록만 바꿀 수 있다
+- 로컬 API 서버가 `/mcp`에 MCP 서버도 띄운다
+
+### 변경
+
+- 근무 추가·수정·삭제 규칙을 라우트에서 `packages/api/src/shifts.ts`로 옮김. 웹앱 API 동작은 같다
+
+### 문서
+
+- MCP 서버 문서(`docs/mcp.md`)
+
 ## 2026-11-04
 
 ### 추가

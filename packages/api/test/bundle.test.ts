@@ -37,6 +37,15 @@ describe('Lambda bundles', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  it('answers a Function URL event from the bundled MCP handler', async () => {
+    process.env['TABLE_NAME'] = 'unused';
+    const { handler } = require(join(outdir, 'mcp', 'index.cjs')) as {
+      handler: (event: LambdaEvent) => Promise<APIGatewayProxyResult>;
+    };
+    const response = await handler(functionUrlEvent('POST', '/mcp') as unknown as LambdaEvent);
+    expect(response.statusCode).toBe(401);
+  });
+
   it('exports a handler from the bundled materializer', () => {
     process.env['TABLE_NAME'] = 'unused';
     const bundle = require(join(outdir, 'materializer', 'index.cjs')) as { handler: unknown };

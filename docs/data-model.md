@@ -11,7 +11,7 @@ DynamoDB 테이블 하나에 모든 아이템을 담는다. 근무는 월 단위
 | 설정 | `CONFIG` | `SETTINGS` | `hireDate`, `periodStartDay`, `payDay`, `weekStartsOn`, `weeklyHolidayMode`, `eventTitle`, `showPayInEvent`, `eventTravelMin`, `eventAlertMin` |
 | 시급 이력 | `CONFIG` | `WAGE#<적용 시작일>` | `effectiveFrom`, `hourlyWage` |
 | 공제 이력 | `CONFIG` | `DEDUCT#<적용 시작일>` | `effectiveFrom`, `type`, 항목별 요율 |
-| 토큰 | `CONFIG` | `TOKEN#api`, `TOKEN#cal` | `hash`(SHA-256), `createdAt` |
+| 토큰 | `CONFIG` | `TOKEN#api`, `TOKEN#cal`, `TOKEN#mcp` | `hash`(SHA-256), `createdAt`. 웹앱, 캘린더 구독 주소, Claude 커넥터(MCP)용이다 |
 | 근무 | `SHIFT#<YYYY-MM>` | `<workDate>#<id>` | 아래 표 |
 | 반복 규칙 | `RULE` | `<id>` | 아래 표 |
 | 정산 확정 | `PAYSLIP` | `<정산 기간 시작일>` | `periodStart`, `periodEnd`, `lockedAt`, `result` |
@@ -64,7 +64,7 @@ DynamoDB 테이블 하나에 모든 아이템을 담는다. 근무는 월 단위
 | 설정 읽기 | `PK = CONFIG` Query 1회로 설정과 시급·공제 이력을 한 번에 읽는다 |
 | 확정 기간 확인 | `PK = PAYSLIP` Query 1회 |
 | 규칙 목록, 매일 근무 채우기 | `PK = RULE` Query 1회. 채울 때는 근무마다 조건부 PutItem |
-| 토큰 확인 | `CONFIG / TOKEN#api` GetItem 1회 |
+| 토큰 확인 | `CONFIG / TOKEN#api` GetItem 1회. MCP 요청은 `TOKEN#mcp` |
 | 캘린더 피드 | `CONFIG / TOKEN#cal` GetItem 1회, `PK = CONFIG` Query 1회, 입사일부터 오늘의 120일 뒤까지 걸친 달마다 Query. 한 해 쓰면 16회쯤이고, 근무 아이템이 작아서 1년에 몇 회씩 늘어도 무료 한도 안이다 |
 
 사용자가 한 명이라 읽기는 모두 강한 일관성 읽기로 한다. 쓴 직후 목록에 바로 반영돼야 하고, 읽기 비용이 두 배가 돼도 무료 한도와 거리가 멀다.

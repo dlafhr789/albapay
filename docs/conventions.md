@@ -73,6 +73,7 @@ git config core.hooksPath .githooks
 | `docs/payroll-rules.md` | 급여 계산 규칙과 테스트 케이스 | 계산 로직이 바뀔 때 |
 | `docs/data-model.md` | DynamoDB 키 설계와 접근 패턴 | 저장 구조가 바뀔 때 |
 | `docs/api.md` | 엔드포인트, 요청·응답 형식 | API가 바뀔 때 |
+| `docs/mcp.md` | MCP 서버의 도구, 인증, Claude 연결 방법 | MCP 도구나 연결 방법이 바뀔 때 |
 | `docs/decisions/` | 설계 결정 기록(ADR) | 결정을 내리거나 뒤집을 때 |
 | `CHANGELOG.md` | 날짜별 변경 기록 | 동작이나 설계가 바뀌는 모든 변경 |
 | `AGENTS.md` | 코딩 에이전트용 작업 지침 | 규칙이나 구조가 바뀔 때 |
