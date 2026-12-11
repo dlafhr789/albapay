@@ -1,6 +1,6 @@
 # MCP 서버
 
-Claude에 커스텀 커넥터로 등록하면 대화로 근무를 조회·추가·수정·삭제할 수 있다. 서버는 `/mcp` 하나로 MCP Streamable HTTP 요청을 받고, 요청마다 `x-api-key` 헤더의 MCP 토큰을 확인한다. 근무를 바꾸는 규칙은 웹앱 API와 같은 코드(`packages/api/src/shifts.ts`)를 쓴다. 이렇게 정한 이유는 [ADR 0005](decisions/0005-mcp-server-static-token.md)에 있다.
+Claude에 커스텀 커넥터로 등록하면 대화로 근무를 조회·추가·수정·삭제할 수 있다. 서버는 `/mcp` 하나로 MCP Streamable HTTP 요청을 받고, 요청마다 `x-api-key` 헤더의 MCP 토큰을 확인한다. 근무를 바꾸는 규칙은 웹앱 API와 같은 코드(`packages/api/src/shifts.ts`)를 쓴다. 이렇게 정한 이유는 [ADR 0007](decisions/0007-mcp-server-static-token.md)에 있다.
 
 ```mermaid
 sequenceDiagram
@@ -20,7 +20,7 @@ sequenceDiagram
   end
 ```
 
-Claude에 등록하는 방법은 [배포 문서의 Claude 커넥터](deploy.md#7-claude-커넥터)에 있다.
+Claude에 등록하는 방법은 [배포 문서의 Claude 커넥터](deploy.md#8-claude-커넥터)에 있다.
 
 ## 인증
 
@@ -94,5 +94,5 @@ claude mcp add --transport http albapay-local http://127.0.0.1:8787/mcp --header
 ## 하지 않은 것
 
 - 설정, 시급·공제 이력, 반복 규칙, 정산 확정은 도구로 내놓지 않았다. 토큰이 새었을 때 바뀌는 범위를 근무 기록으로 줄이기 위해서다.
-- OAuth 로그인은 만들지 않았다. 사용자가 한 명이라 고정 토큰으로 충분하다. 다시 검토할 조건은 ADR 0005에 있다.
+- OAuth 로그인은 만들지 않았다. 사용자가 한 명이라 고정 토큰으로 충분하다. 다시 검토할 조건은 ADR 0007에 있다.
 - 요청 제한이 없다. 토큰 없는 요청은 DB를 읽기 전에 거부한다.

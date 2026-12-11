@@ -45,7 +45,7 @@ API 요청 하나가 거치는 검사는 순서대로 다음과 같다.
 
 이렇게 정한 이유는 [ADR 0002](decisions/0002-cloudfront-lambda-function-url-oac.md)에 있다.
 
-Claude 커넥터가 부르는 MCP 서버(`/mcp`)는 2단계가 다르다. Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아서 OAC 서명을 쓸 수 없다. 그래서 MCP 함수의 Function URL은 인증 방식이 `NONE`이고, 함수 안에서 `x-api-key` 헤더의 MCP 토큰을 앱 토큰과 같은 방식으로 확인한다. 이 Function URL은 CloudFront를 거치지 않고도 부를 수 있지만 토큰 확인은 똑같이 거친다. MCP 함수는 근무만 읽고 쓰며, 테이블 권한도 GetItem, Query, PutItem, DeleteItem뿐이다. 이유는 [ADR 0005](decisions/0005-mcp-server-static-token.md)에 있다.
+Claude 커넥터가 부르는 MCP 서버(`/mcp`)는 2단계가 다르다. Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아서 OAC 서명을 쓸 수 없다. 그래서 MCP 함수의 Function URL은 인증 방식이 `NONE`이고, 함수 안에서 `x-api-key` 헤더의 MCP 토큰을 앱 토큰과 같은 방식으로 확인한다. 이 Function URL은 CloudFront를 거치지 않고도 부를 수 있지만 토큰 확인은 똑같이 거친다. MCP 함수는 근무만 읽고 쓰며, 테이블 권한도 GetItem, Query, PutItem, DeleteItem뿐이다. 이유는 [ADR 0007](decisions/0007-mcp-server-static-token.md)에 있다.
 
 캘린더 구독 피드(`/cal/<토큰>.ics`)는 1, 2단계가 같고, 3단계에서 헤더 대신 주소 안의 토큰을 확인한다. 캘린더 앱은 요청에 헤더를 붙일 수 없기 때문이다. 이 토큰은 앱 토큰과 따로 만들어서 피드를 읽는 일만 할 수 있고, 틀리면 경로가 없을 때와 똑같이 404다. CloudFront의 `/cal/*` 동작은 GET과 HEAD만 받고 캐시하지 않는다. 이유는 [ADR 0004](decisions/0004-calendar-feed-token-in-url.md)에 있다.
 
@@ -62,6 +62,10 @@ Claude 커넥터가 부르는 MCP 서버(`/mcp`)는 2단계가 다르다. Claude
 | DynamoDB | 모든 데이터 | 프로비저닝 읽기·쓰기 각 10, 시점 복구, 삭제 방지 |
 | EventBridge Scheduler | materializer를 매일 부른다 | `cron(0 4 * * ? *)`, Asia/Seoul |
 | CloudWatch Logs | Lambda 로그 | JSON 형식, 30일 보관 |
+| CloudWatch 알람 | 오류, 호출 급증, 쓰로틀, 매일 작업 누락, 차단기 실행을 알린다 | 9개. 목록은 [모니터링 문서](monitoring.md) |
+| SNS 주제 `albapay-alerts` | 알람을 메일로 보낸다 | `alert_email` 구독 |
+| CloudWatch 대시보드 `albapay` | 알람, API, CloudFront, DynamoDB, 매일 작업, 오류 로그를 한 화면에 | 지표 23개, 무료 한도 안 |
+| Lambda `breaker` | 실제 비용이 예산을 넘으면 CloudFront 배포를 끈다 | Node.js 24, arm64, 128MB. Budgets → SNS `albapay-budget` → 이 함수 ([ADR 0005](decisions/0005-budget-breaker.md)) |
 
 ## 웹앱 경로와 캐시
 
@@ -88,8 +92,22 @@ CloudFront 응답 헤더 정책이 웹앱, API, 캘린더 피드, MCP 응답에 
 
 사용자 한 명의 사용량은 모두 상시 무료 한도 안에 든다. Lambda는 월 100만 건, CloudFront는 월 1TB와 1,000만 건, DynamoDB는 프로비저닝 용량 각 25까지다. 무료 한도가 없는 것은 S3 저장 요금과 DynamoDB 시점 복구 요금인데, 둘 다 데이터가 수 MB라 월 몇 원 수준이다. 요금이 나오기 시작하면 월 예산 알림이 메일을 보낸다([배포 문서](deploy.md#예산-알림)).
 
+## 배포 흐름
+
+```mermaid
+flowchart LR
+  pr["PR"] --> ci["GitHub Actions<br/>검사"]
+  main["main 병합"] --> ci2["검사"] --> deploy["배포 작업<br/>production 환경"]
+  deploy -- "OIDC 토큰" --> sts["AWS STS"]
+  sts -- "1시간 자격 증명<br/>albapay-github-deploy" --> deploy
+  deploy --> tf["terraform apply"] --> aws["infra/app 리소스"]
+  deploy --> upload["웹앱 업로드"] --> s3[("S3 웹 버킷")]
+```
+
+PR은 검사만 돌고 AWS 자격 증명을 받지 못한다. 배포 역할의 신뢰 정책이 이 저장소의 `production` 환경 토큰만 믿기 때문이다. 이유는 [ADR 0006](decisions/0006-github-actions-oidc-deploy.md)에 있다.
+
 ## 하지 않은 것
 
 - 사용자 도메인: CloudFront 기본 도메인(`*.cloudfront.net`)을 쓴다. 도메인을 붙이려면 Route 53과 us-east-1의 ACM 인증서가 필요하다.
-- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다. MCP 함수의 Function URL을 직접 부르는 요청도 막지 않는다(ADR 0005).
+- 요청 제한(WAF): 고정 요금이 든다. 이유와 다시 검토할 조건은 ADR 0002에 있다. 대신 예산을 넘으면 배포를 끄는 차단기를 둔다([ADR 0005](decisions/0005-budget-breaker.md)). MCP 함수의 Function URL을 직접 부르는 요청은 CloudFront를 거치지 않아서 막지 않는다([ADR 0007](decisions/0007-mcp-server-static-token.md)).
 - 접속 로그: CloudFront 표준 로그는 S3 저장 요금이 들고, 한 사람이 쓰는 앱에서 볼 일이 적다.

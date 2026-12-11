@@ -1,5 +1,7 @@
 # 알바페이
 
+[![CI](https://github.com/dlafhr789/albapay/actions/workflows/ci.yml/badge.svg)](https://github.com/dlafhr789/albapay/actions/workflows/ci.yml)
+
 근무를 기록하면 급여를 계산하고, 근무 일정을 애플 캘린더에 자동으로 띄워 주는 1인용 웹앱이다.
 
 > 개발 중이다. 진행 상황은 [CHANGELOG.md](CHANGELOG.md)에 있다.

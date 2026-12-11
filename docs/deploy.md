@@ -1,11 +1,12 @@
 # 배포
 
-AWS 계정 하나에 Terraform으로 배포한다. 구성은 둘로 나뉜다.
+AWS 계정 하나에 Terraform으로 배포한다. 처음 한 번은 로컬에서 아래 순서대로 하고, 그 뒤로는 `main`에 병합하면 GitHub Actions가 배포한다([7. 자동 배포](#7-자동-배포)). 구성은 셋으로 나뉜다.
 
 | 폴더 | 만드는 것 | 상태 파일 |
 | --- | --- | --- |
 | `infra/bootstrap` | Terraform 상태를 담는 S3 버킷 | 로컬 `terraform.tfstate` |
 | `infra/app` | 앱이 쓰는 모든 리소스 | 위 버킷 |
+| `infra/ci` | GitHub Actions 배포용 OIDC 공급자와 IAM 역할 | 위 버킷(키만 다름) |
 
 상태 버킷을 따로 만드는 이유는 `infra/app`의 상태를 저장할 곳이 `infra/app`보다 먼저 있어야 하기 때문이다. `infra/bootstrap`은 버킷 하나만 관리해서 상태 파일을 잃어도 `terraform import`로 다시 가져올 수 있다.
 
@@ -25,7 +26,8 @@ AWS 계정 하나에 Terraform으로 배포한다. 구성은 둘로 나뉜다.
 2. AWS 관리형 정책 두 개를 붙인다.
    - `PowerUserAccess`: IAM과 Organizations를 뺀 모든 서비스
    - `SignInLocalDevelopmentAccess`: `aws login`
-3. [`infra/deployer-policy.json`](../infra/deployer-policy.json)을 인라인 정책으로 붙인다. Terraform이 Lambda와 Scheduler의 IAM 역할을 만들어야 해서, 이름이 `albapay-`로 시작하는 역할만 만들고 고칠 수 있게 한다. 이 사용자는 다른 사용자를 만들거나 자기 권한을 늘릴 수 없다.
+3. [`infra/deployer-policy.json`](../infra/deployer-policy.json)을 인라인 정책으로 붙인다. Terraform이 Lambda와 Scheduler의 IAM 역할을 만들어야 해서, 이름이 `albapay-`로 시작하는 역할만 만들고 고칠 수 있게 한다. GitHub OIDC 공급자를 다루는 권한과, `albapay-` 역할에 `PowerUserAccess`만 붙일 수 있는 권한도 들어 있다([7. 자동 배포](#7-자동-배포)).
+   - 이 사용자는 다른 사용자를 만들 수 없다. 다만 `albapay-` 역할의 정책을 고칠 수 있어서, 마음먹으면 그 역할로 권한을 넓힐 수 있다. 권한 경계로 막는 일은 남아 있다([ADR 0006](decisions/0006-github-actions-oidc-deploy.md)).
 
 ### CLI 로그인
 
@@ -116,9 +118,15 @@ terraform apply app.tfplan
 
 함수마다 IAM 역할을 따로 두고, 테이블 하나와 자기 로그 그룹에만 권한을 준다.
 
-### 예산 알림
+### 예산 알림과 알람 메일
 
 `terraform.tfvars`에 `alert_email`을 넣으면 AWS Budgets 월 예산(기본 5달러)을 만든다. 이번 달 예상 비용이 80%를 넘을 것 같을 때와 실제 비용이 예산을 넘었을 때 메일이 온다.
+
+실제 비용이 예산을 넘으면 메일과 함께 CloudFront 배포를 자동으로 꺼서 요금을 멈춘다. 다시 켜는 방법은 [모니터링 문서](monitoring.md#예산-초과-차단기)에 있다.
+
+같은 주소로 CloudWatch 알람 메일도 받는다. 처음 `apply`하면 AWS Notifications에서 구독 확인 메일이 오고, **Confirm subscription**을 눌러야 알람 메일이 오기 시작한다. 알람 목록과 알림을 받았을 때 할 일은 [모니터링 문서](monitoring.md)에 있다.
+
+운영 현황은 CloudWatch 대시보드에서 본다. 주소는 `terraform -chdir=infra/app output -raw dashboard_url`로 확인한다. 이번 달 예상 요금 위젯은 결제 지표를 켜야 값이 나온다([모니터링 문서](monitoring.md#대시보드)).
 
 - 평소 요금이 상시 무료 한도 안이라서, 요금이 나오기 시작하면 설정 실수나 비정상 호출일 가능성이 높다.
 - 비용 할당 태그를 켜지 않아도 되게 계정 전체 비용을 본다. 같은 계정에 다른 서비스가 있으면 `monthly_budget_usd`를 그만큼 올린다.
@@ -201,9 +209,73 @@ curl -s -D - -o /dev/null "$ALBAPAY_FEED_URL"
 
 `200`과 `content-type: text/calendar; charset=utf-8`이 나오면 된다. 주소의 토큰을 한 글자만 바꿔도 `404`가 나와야 한다.
 
-## 7. Claude 커넥터
+## 7. 자동 배포
 
-Claude에서 말로 근무를 조회하고 고칠 수 있게 MCP 서버를 커스텀 커넥터로 등록한다. 도구와 동작은 [mcp.md](mcp.md)에, 인증을 이렇게 정한 이유는 [ADR 0005](decisions/0005-mcp-server-static-token.md)에 있다.
+`main`에 병합하면 GitHub Actions가 검사를 모두 돌린 뒤 배포한다. Lambda 빌드, `terraform plan`과 `apply`, 웹앱 업로드를 로컬 배포와 같은 순서로 한다. AWS 자격 증명은 저장하지 않고, 워크플로가 GitHub의 OIDC 토큰으로 1시간짜리 역할 자격 증명을 받는다. 이유는 [ADR 0006](decisions/0006-github-actions-oidc-deploy.md)에 있다.
+
+처음 한 번만 아래를 한다.
+
+### 배포용 사용자 정책 고치기
+
+배포 역할을 만들려면 배포용 IAM 사용자에게 OIDC 공급자를 다루는 권한이 더 필요하다. 이 사용자는 자기 정책을 고칠 수 없어서, 루트나 관리자 계정으로 콘솔에 로그인해서 고친다.
+
+1. IAM 콘솔 → **사용자** → 배포용 사용자 → **권한** 탭에서 인라인 정책을 연다.
+2. **편집** → **JSON**에 [`infra/deployer-policy.json`](../infra/deployer-policy.json)의 내용을 통째로 붙여 넣고 저장한다.
+
+### 배포 역할 만들기
+
+`infra/app`과 같은 상태 버킷을 쓴다. 저장소 루트에서 실행한다.
+
+```bash
+export AWS_PROFILE=albapay
+terraform -chdir=infra/ci init -backend-config=../app/backend.hcl
+terraform -chdir=infra/ci plan -out=ci.tfplan
+terraform -chdir=infra/ci apply ci.tfplan
+```
+
+계정에 GitHub OIDC 공급자가 이미 있으면 `apply`가 `EntityAlreadyExists`로 실패한다. 공급자는 주소마다 계정에 하나만 둘 수 있다. 그때는 있는 공급자의 ARN을 넘긴다.
+
+```bash
+terraform -chdir=infra/ci plan -out=ci.tfplan -var="github_oidc_provider_arn=$(aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?ends_with(Arn, 'token.actions.githubusercontent.com')].Arn" --output text)"
+terraform -chdir=infra/ci apply ci.tfplan
+```
+
+### GitHub 환경과 비밀
+
+1. 저장소 **Settings** → **Environments** → **New environment**에서 `production`을 만든다.
+2. 그 환경의 **Deployment branches and tags**를 **Selected branches and tags**로 바꾸고 `main`만 넣는다. 배포 역할은 이 환경의 작업만 믿는다.
+3. 환경 비밀 세 개를 넣는다. 값이 셸 기록이나 화면에 남지 않게 `gh`로 넣는다. 저장소 루트에서 실행한다.
+
+```bash
+terraform -chdir=infra/ci output -raw deploy_role_arn | gh secret set AWS_DEPLOY_ROLE_ARN --env production
+sed -n 's/^bucket *= *"\(.*\)"/\1/p' infra/app/backend.hcl | gh secret set TF_STATE_BUCKET --env production
+gh secret set ALERT_EMAIL --env production
+```
+
+마지막 명령은 값을 물어본다. `terraform.tfvars`의 `alert_email`과 같은 주소를 붙여 넣는다.
+
+월 예산을 5달러가 아닌 값으로 쓰면 변수도 넣는다. 로컬 `terraform.tfvars`의 `monthly_budget_usd`와 같아야 한다. 다르면 로컬과 CI가 번갈아 값을 바꾼다.
+
+```bash
+gh variable set MONTHLY_BUDGET_USD --env production --body 5
+```
+
+### main 보호
+
+배포 역할을 받을 수 있는 것은 `main`에서 도는 작업뿐이라, `main`에 무엇이 들어가는지가 곧 배포 권한이다. 저장소 **Settings** → **Rules** → **Rulesets**에서 `main`에 규칙을 만든다.
+
+- **Require a pull request before merging**
+- **Require status checks to pass**: `타입 검사, 테스트, 빌드`, `Terraform 검사`
+- **Block force pushes**
+
+### 배포가 실패하면
+
+- **차단기 확인에서 실패**: CloudFront 배포가 꺼져 있다. 예산 초과 차단기가 돌았을 수 있다. [모니터링 문서](monitoring.md#다시-켜기)대로 로컬에서 다시 켠 뒤, 실패한 작업을 **Re-run jobs**로 다시 돌린다.
+- **상태 잠금에서 실패**: 로컬에서 `apply`하는 중이었다. 로컬 작업이 끝난 뒤 다시 돌린다.
+
+## 8. Claude 커넥터
+
+Claude에서 말로 근무를 조회하고 고칠 수 있게 MCP 서버를 커스텀 커넥터로 등록한다. 도구와 동작은 [mcp.md](mcp.md)에, 인증을 이렇게 정한 이유는 [ADR 0007](decisions/0007-mcp-server-static-token.md)에 있다.
 
 MCP 토큰을 발급하고 서버 주소를 확인한다. 토큰은 앱 토큰과 따로라서, 이 토큰으로는 웹앱 API를 쓸 수 없다.
 
@@ -239,6 +311,8 @@ curl -s -X POST "$ALBAPAY_MCP_URL" -H "x-api-key: $ALBAPAY_MCP_TOKEN" \
 ```
 
 ## 구성 검사
+
+PR을 올리거나 `main`에 병합하면 GitHub Actions(`.github/workflows/ci.yml`)가 아래 검사와 타입 검사, 단위·통합 테스트, 빌드를 모두 돌린다. 통합 테스트는 작업 안에 DynamoDB Local 컨테이너를 띄워서 돈다. 로컬에서 같은 검사를 돌리는 방법은 이렇다.
 
 `infra/app/tests`의 테스트는 AWS 공급자를 가짜로 바꿔서 계정 없이 돈다. Function URL 인증 방식, CloudFront 권한, `/api/*`·`/cal/*`·`/mcp` 캐시 정책 같은 보안 설정이 바뀌면 실패한다. 인증 없이 받는 Function URL이 MCP 함수가 아닌 다른 함수에 붙어도 실패한다.
 

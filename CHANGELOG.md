@@ -10,13 +10,13 @@
 
 ### 추가
 
-- MCP 서버(`packages/api/src/mcp`): Claude 커스텀 커넥터로 근무를 조회·추가·수정·삭제하는 도구 네 개. 근무를 바꾸는 규칙은 웹앱 API와 같은 함수를 써서 확정 기간 잠금, `version` 확인, 규칙 근무를 빠진 날로 바꾸는 처리가 같다. 수정 도구는 바꿀 필드만 받아서 모델이 다른 필드를 빠뜨려 지우는 실수를 막는다. Lambda에 맞게 세션 없이 JSON으로 응답하고, 연결할 때 서울 기준 오늘 날짜를 알려 준다 ([ADR 0005](docs/decisions/0005-mcp-server-static-token.md))
+- MCP 서버(`packages/api/src/mcp`): Claude 커스텀 커넥터로 근무를 조회·추가·수정·삭제하는 도구 네 개. 근무를 바꾸는 규칙은 웹앱 API와 같은 함수를 써서 확정 기간 잠금, `version` 확인, 규칙 근무를 빠진 날로 바꾸는 처리가 같다. 수정 도구는 바꿀 필드만 받아서 모델이 다른 필드를 빠뜨려 지우는 실수를 막는다. Lambda에 맞게 세션 없이 JSON으로 응답하고, 연결할 때 서울 기준 오늘 날짜를 알려 준다 ([ADR 0007](docs/decisions/0007-mcp-server-static-token.md))
 - MCP 토큰(`issue-token mcp`): 앱 토큰과 따로 만들어 `x-api-key` 헤더로 받는다. 새어도 웹앱 API는 열리지 않고 근무 기록만 바꿀 수 있다
 - 로컬 API 서버가 `/mcp`에 MCP 서버도 띄운다
 
 ### 인프라
 
-- MCP 함수(`albapay-mcp`)와 CloudFront `/mcp` 동작: Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아 OAC 뒤의 API 함수로 받을 수 없어서, 인증 방식이 `NONE`인 Function URL을 따로 두고 함수 안에서 MCP 토큰을 확인한다. 캐시하지 않고 보안 헤더는 그대로 붙인다. 테이블 권한은 근무를 읽고 쓰는 GetItem, Query, PutItem, DeleteItem뿐이다 ([ADR 0005](docs/decisions/0005-mcp-server-static-token.md))
+- MCP 함수(`albapay-mcp`)와 CloudFront `/mcp` 동작: Claude의 MCP 클라이언트는 본문 SHA-256 헤더를 붙이지 않아 OAC 뒤의 API 함수로 받을 수 없어서, 인증 방식이 `NONE`인 Function URL을 따로 두고 함수 안에서 MCP 토큰을 확인한다. 캐시하지 않고 보안 헤더는 그대로 붙인다. 테이블 권한은 근무를 읽고 쓰는 GetItem, Query, PutItem, DeleteItem뿐이다 ([ADR 0007](docs/decisions/0007-mcp-server-static-token.md))
 - Terraform 출력 `mcp_url`과 구성 테스트: `/mcp` 동작, 인증 없는 Function URL이 MCP 함수에만 붙는지 검사한다
 
 ### 변경
@@ -32,6 +32,11 @@
 
 ### 추가
 
+- 자동 배포: `main`에 병합하면 검사가 통과한 뒤 GitHub Actions가 OIDC로 받은 1시간짜리 역할 자격 증명으로 Lambda 빌드, `terraform apply`, 웹앱 업로드를 한다. 액세스 키를 저장하지 않는다. 배포 역할(`infra/ci`)은 이 저장소의 `production` 환경 토큰만 믿고 자기 정책은 고치지 못한다. CloudFront 배포가 꺼져 있으면 차단기가 돈 것으로 보고 배포를 멈춘다 ([ADR 0006](docs/decisions/0006-github-actions-oidc-deploy.md))
+- GitHub Actions CI(`.github/workflows/ci.yml`): PR과 `main`에서 타입 검사, 단위 테스트, DynamoDB Local 서비스 컨테이너로 통합 테스트, 웹·Lambda 빌드, Terraform 형식·검증·테스트를 돌린다. 액션은 커밋 SHA로 고정하고 저장소 읽기 권한만 준다
+- CloudWatch 대시보드 `albapay`: 알람 상태, API 호출·오류·응답 시간, CloudFront 요청·오류 비율(us-east-1), 이번 달 예상 요금, DynamoDB 사용량과 프로비저닝 용량, 매일 작업과 차단기 실행, 최근 오류 로그를 한 화면에서 본다. 지표 23개로 무료 한도 안이다. 주소는 `terraform output dashboard_url` ([모니터링 문서](docs/monitoring.md#대시보드))
+- 예산 초과 차단기: 실제 비용이 월 예산을 넘으면 Budgets → SNS → Lambda가 CloudFront 배포를 꺼서 웹앱, API, 피드 요청과 요금을 멈춘다. Budgets 비용 집계는 몇 시간 늦고 같은 달에는 한 번만 돈다. 다시 켤 때는 원인을 막은 뒤 `terraform apply`한다 ([ADR 0005](docs/decisions/0005-budget-breaker.md))
+- CloudWatch 알람 8개와 알림 주제: API 500 응답, API 시간 초과·메모리 부족, 5분에 1,000번 넘는 호출, Lambda 쓰로틀, 매일 작업의 실패와 25시간 미실행, DynamoDB 읽기·쓰기 거부를 `alert_email`로 알린다. API는 오류를 500으로 바꿔 답해서 Lambda `Errors`에 잡히지 않으므로 ERROR 로그를 세어 지표로 만든다. 상시 무료 한도(알람 지표 10개) 안이다 ([모니터링 문서](docs/monitoring.md))
 - 캘린더 일정의 이동 시간과 알림: 설정에서 이동 시간(15분~1시간)과 알림(출발 10분·30분·1시간 전)을 고르면 모든 근무 일정에 붙는다. 알림은 이동 시간까지 더해 출발 기준으로 울리고, 이미 시작한 근무에는 넣지 않는다. 이동 시간은 애플 전용 속성이고, 아이폰 구독 캘린더에서도 일정 앞에 그려지는 것을 확인했다. 두 필드가 생기기 전에 저장한 설정은 '없음'으로 읽는다
 - 설정의 캘린더 구독: 구독 주소를 만들면 그 자리에서 한 번만 보여 주고, '캘린더에 추가'(webcal)와 주소 복사로 아이폰 캘린더에 등록한다. 주소 새로 만들기와 구독 끊기는 한 번 더 확인한다. 서비스 워커는 `/cal/*`를 앱 화면으로 바꾸지 않는다. 아이폰에서 구독하는 방법은 [배포 문서](docs/deploy.md#6-캘린더-구독)에 있다
 - CloudFront `/cal/*` 동작: 캘린더 피드를 API와 같은 Lambda Function URL로 보낸다. GET과 HEAD만 받고 캐시하지 않아서, 구독을 끊거나 주소를 새로 만들면 바로 반영된다

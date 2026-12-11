@@ -9,7 +9,7 @@ export const TOKEN_HEADER = 'x-app-token';
 
 /**
  * MCP 토큰을 받는 헤더. Claude 커스텀 커넥터가 고정 헤더로 보낼 수 있는 표준 이름 중 하나다.
- * `Authorization`은 OAuth 연결용이라 쓰지 않는다(docs/decisions/0005).
+ * `Authorization`은 OAuth 연결용이라 쓰지 않는다(docs/decisions/0007).
  */
 export const MCP_TOKEN_HEADER = 'x-api-key';
 

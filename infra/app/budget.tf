@@ -20,12 +20,16 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_email_addresses = [var.alert_email]
   }
 
-  # 실제 비용이 예산을 넘었을 때
+  # 실제 비용이 예산을 넘었을 때. 메일과 함께 차단기(breaker.tf)를 불러 CloudFront 배포를 끈다.
   notification {
     comparison_operator        = "GREATER_THAN"
     threshold                  = 100
     threshold_type             = "PERCENTAGE"
     notification_type          = "ACTUAL"
     subscriber_email_addresses = [var.alert_email]
+    subscriber_sns_topic_arns  = [aws_sns_topic.budget.arn]
   }
+
+  # 주제 정책이 먼저 있어야 Budgets가 주제에 보낼 수 있는지 확인하고 저장한다.
+  depends_on = [aws_sns_topic_policy.budget]
 }

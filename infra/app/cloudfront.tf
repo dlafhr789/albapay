@@ -5,7 +5,7 @@
 #   /mcp    -> MCP 함수의 Function URL (NONE, OAC 없음). Claude 커넥터
 #   그 외   -> S3 웹 버킷 (OAC)
 #
-# 구성을 이렇게 정한 이유는 docs/decisions/0002와 0005에 있다.
+# 구성을 이렇게 정한 이유는 docs/decisions/0002와 0007에 있다.
 
 # ── API 오리진 ───────────────────────────────────────────
 
@@ -40,7 +40,7 @@ resource "aws_lambda_permission" "cloudfront_invoke" {
 
 # Claude의 MCP 클라이언트는 본문 SHA-256 헤더(x-amz-content-sha256)를 붙이지 않는다.
 # OAC가 서명한 POST는 이 헤더가 없으면 Lambda가 거부하므로, MCP 함수는 OAC 없이 받고
-# 함수 안에서 x-api-key의 MCP 토큰을 확인한다(docs/decisions/0005).
+# 함수 안에서 x-api-key의 MCP 토큰을 확인한다(docs/decisions/0007).
 resource "aws_lambda_function_url" "mcp" {
   function_name      = aws_lambda_function.this["mcp"].function_name
   authorization_type = "NONE"
