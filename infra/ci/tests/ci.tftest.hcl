@@ -43,6 +43,12 @@ run "deploy_role" {
     error_message = "배포 역할은 자기 신뢰 정책과 권한을 고칠 수 없어야 한다."
   }
 
+  # mock 공급자는 IAM의 문자 제한을 검사하지 않아서 여기서 막는다.
+  assert {
+    condition     = can(regex("^[\\x09\\x0A\\x0D\\x20-\\x7E]*$", aws_iam_role.deploy.description))
+    error_message = "IAM 역할 설명에는 한글을 넣을 수 없다. AWS가 역할 생성을 거부한다."
+  }
+
   assert {
     condition     = aws_iam_role.deploy.max_session_duration == 3600
     error_message = "배포 자격 증명은 1시간이면 충분하다."

@@ -49,9 +49,10 @@ data "aws_iam_policy_document" "deploy_trust" {
   }
 }
 
+# IAM 역할 설명은 ASCII와 라틴-1 문자만 받는다. 한글을 넣으면 CreateRole이 ValidationError로 실패한다.
 resource "aws_iam_role" "deploy" {
   name                 = local.deploy_role
-  description          = "GitHub Actions(${var.github_repository}, ${var.github_environment})가 infra/app을 배포한다"
+  description          = "Deploys infra/app from GitHub Actions (${var.github_repository}, ${var.github_environment})"
   assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
   max_session_duration = 3600
 }
