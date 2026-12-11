@@ -40,11 +40,13 @@ data "aws_iam_policy_document" "deploy_trust" {
     }
 
     # 환경을 쓰는 작업의 토큰은 sub가 repo:<저장소>:environment:<환경>이다.
+    # 이 저장소는 변경 불가 sub를 써서 <저장소>에 소유자 ID와 저장소 ID가 붙는다(repo:owner@ID/name@ID:...).
+    # 이름만 쓰는 sub와 달리, 저장소를 지우고 같은 이름으로 다시 만들어도 이 역할을 받지 못한다.
     # 다른 저장소, 다른 환경, 환경 없이 도는 작업(PR 검사 등)은 이 역할을 받지 못한다.
     condition {
       test     = "StringEquals"
       variable = "${local.github_issuer}:sub"
-      values   = ["repo:${var.github_repository}:environment:${var.github_environment}"]
+      values   = ["repo:${var.github_subject_repository}:environment:${var.github_environment}"]
     }
   }
 }

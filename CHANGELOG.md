@@ -25,6 +25,7 @@
 
 ### 수정
 
+- 배포 역할(`infra/ci`)의 신뢰 조건을 GitHub의 변경 불가 sub 형식(`repo:dlafhr789@<소유자ID>/albapay@<저장소ID>:environment:production`)으로 바꿈. 이 저장소는 sub에 ID가 붙어서, 이름만 쓰던 조건으로는 배포 작업이 역할을 받지 못했다
 - 배포 역할(`infra/ci`)의 설명을 영문으로 바꿈. IAM 역할 설명은 한글을 받지 않아서 처음 `apply`할 때 역할을 만들지 못했다. 구성 테스트가 설명의 문자를 검사한다
 
 ### 문서

@@ -16,6 +16,12 @@ variable "github_repository" {
   default     = "dlafhr789/albapay"
 }
 
+variable "github_subject_repository" {
+  description = "OIDC 토큰 sub의 저장소 부분. 이 저장소는 GitHub의 변경 불가 sub(immutable subject)를 써서 owner@소유자ID/name@저장소ID 형식이다. 설정은 gh api repos/<저장소>/actions/oidc/customization/sub로 본다"
+  type        = string
+  default     = "dlafhr789@82028430/albapay@1440541431"
+}
+
 variable "github_environment" {
   description = "배포 역할을 쓸 수 있는 GitHub Actions 환경. 저장소 설정에서 main 브랜치만 쓰게 묶는다"
   type        = string
