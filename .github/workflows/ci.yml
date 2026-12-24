@@ -43,6 +43,9 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: 버전의 변경 기록 확인
+        run: scripts/release-notes.sh > /dev/null
+
       - name: 의존성 설치
         run: pnpm install --frozen-lockfile
 
@@ -183,3 +186,31 @@ jobs:
 
       - name: 웹앱 올리기
         run: pnpm --filter @albapay/web upload
+
+  release:
+    name: 릴리스
+    # 배포에 성공한 커밋에만 태그를 단다. deploy가 main 푸시에서만 돌아서 이 작업도 그때만 돈다.
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # 태그와 릴리스를 만드는 권한. AWS 권한을 받는 배포 작업과 섞지 않으려고 작업을 나눈다.
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 태그와 릴리스 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          # 버전을 올리지 않은 병합(문서, CI 등)이면 이미 태그가 있다.
+          if [ -n "$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$tag")" ]; then
+            echo "$tag 태그가 이미 있어서 건너뜁니다."
+            exit 0
+          fi
+          scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
