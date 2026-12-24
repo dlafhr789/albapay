@@ -1,5 +1,5 @@
 import { addDays, paidMinutes, startOfWeek, wageOn, type LocalDate, type ShiftRecord, type WageEntry } from '@albapay/shared';
-import { formatMinutesShort } from './format';
+import { formatMinutes, formatMinutesShort } from './format';
 
 export interface CalendarCell {
   date: LocalDate;
@@ -61,6 +61,15 @@ export function chipFor(shift: ShiftRecord, today: LocalDate): { kind: ChipKind;
   const done = shift.status === 'WORKED' || shift.workDate < today;
   if (done) return { kind: 'worked', label };
   return { kind: shift.kind === 'EXTRA' ? 'extra' : 'planned', label };
+}
+
+const CHIP_NAMES: Record<ChipKind, string> = { worked: '근무함', planned: '예정', extra: '대타·추가 예정', absent: '결근' };
+
+/** 화면 읽기 기능이 읽을 근무 이름. 칸에서는 색과 점선으로 구분하는 상태를 글로 옮긴다. 예: "근무함 5시간", "결근" */
+export function chipName(shift: ShiftRecord, today: LocalDate): string | null {
+  const chip = chipFor(shift, today);
+  if (!chip) return null;
+  return chip.kind === 'absent' ? CHIP_NAMES.absent : `${CHIP_NAMES[chip.kind]} ${formatMinutes(paidMinutes(shift))}`;
 }
 
 /** 그날 근무들의 급여 합. 시급 이력이 없어 계산할 수 없으면 null */
