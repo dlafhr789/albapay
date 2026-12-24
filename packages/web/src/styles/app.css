@@ -408,8 +408,11 @@ p {
   justify-content: center;
 }
 
-.icon-button:hover {
-  background: var(--segment);
+/* 터치 화면은 손을 떼도 마지막에 누른 요소에 :hover가 남아서, 마우스가 있는 기기에만 준다. 누르는 동안은 :active로 보인다. */
+@media (hover: hover) {
+  .icon-button:hover {
+    background: var(--segment);
+  }
 }
 
 .icon-button--solid {
@@ -417,8 +420,10 @@ p {
   color: #fff;
 }
 
-.icon-button--solid:hover {
-  background: #2b3038;
+@media (hover: hover) {
+  .icon-button--solid:hover {
+    background: #2b3038;
+  }
 }
 
 .button {
@@ -437,9 +442,11 @@ p {
   text-decoration: none;
 }
 
-.button:hover:not(:disabled) {
-  background: var(--primary-hover);
-  color: #fff;
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: var(--primary-hover);
+    color: #fff;
+  }
 }
 
 .button--secondary {
@@ -448,9 +455,11 @@ p {
   color: var(--text);
 }
 
-.button--secondary:hover:not(:disabled) {
-  background: var(--fill);
-  color: var(--text);
+@media (hover: hover) {
+  .button--secondary:hover:not(:disabled) {
+    background: var(--fill);
+    color: var(--text);
+  }
 }
 
 .button--danger {
@@ -459,9 +468,11 @@ p {
   color: var(--danger);
 }
 
-.button--danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-  color: var(--danger);
+@media (hover: hover) {
+  .button--danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 }
 
 .button--small {
@@ -746,6 +757,26 @@ select.field-input {
   margin-left: 4px;
 }
 
+.page--calendar .page-title,
+.calendar-actions .button {
+  white-space: nowrap;
+}
+
+/* 좁은 휴대폰에서도 제목, '오늘', 화살표가 한 줄에 들어가게 한다. */
+@media (max-width: 374px) {
+  .calendar-actions {
+    gap: 0;
+  }
+
+  .calendar-actions .button {
+    padding: 0 10px;
+  }
+
+  .calendar-actions .icon-button:not(.icon-button--solid) {
+    width: 36px;
+  }
+}
+
 .calendar-layout,
 .calendar-main {
   display: flex;
@@ -824,6 +855,15 @@ select.field-input {
   margin-left: 2px;
   font-size: 20px;
   font-weight: 600;
+}
+
+.pay-card-amount small {
+  float: right;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-2);
 }
 
 .meter {
@@ -920,6 +960,39 @@ select.field-input {
   row-gap: 2px;
 }
 
+/*
+ * 이번에 보는 달 양옆에 이전·다음 달을 붙여 두고, 좌우로 끌면 셋을 함께 옮긴다(lib/monthSwipe.ts).
+ * 세로 스크롤은 브라우저에 맡기고 가로 움직임만 직접 받는다.
+ */
+.calendar-main {
+  touch-action: pan-y;
+}
+
+.calendar-viewport {
+  overflow: hidden;
+}
+
+.calendar-track {
+  position: relative;
+}
+
+.calendar-grid--prev,
+.calendar-grid--next {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: 100%;
+}
+
+.calendar-grid--prev {
+  transform: translateX(-100%);
+}
+
+.calendar-grid--next {
+  transform: translateX(100%);
+}
+
 .cell {
   min-height: 64px;
   padding: 0;
@@ -939,8 +1012,10 @@ select.field-input {
   overflow: hidden;
 }
 
-.cell:hover {
-  background: var(--bg);
+@media (hover: hover) {
+  .cell:hover {
+    background: var(--bg);
+  }
 }
 
 .cell-day {
@@ -983,7 +1058,10 @@ select.field-input {
   opacity: 0.4;
 }
 
-.cell .cell-day--today {
+/* 주말 글자색 규칙과 우선순위를 맞춰야 한다. 낮으면 일요일이 오늘일 때 빨간 원 위에 빨간 숫자가 된다. */
+.cell .cell-day--today,
+.cell.is-sunday .cell-day--today,
+.cell.is-saturday .cell-day--today {
   color: #fff;
 }
 
@@ -1077,9 +1155,17 @@ select.field-input {
     flex-direction: column;
   }
 
-  .page--calendar .calendar-grid {
+  .page--calendar .calendar-viewport {
     flex: 1;
     min-height: 0;
+  }
+
+  .page--calendar .calendar-track {
+    height: 100%;
+  }
+
+  .page--calendar .calendar-grid {
+    height: 100%;
     grid-auto-rows: minmax(0, 1fr);
   }
 
@@ -1659,6 +1745,30 @@ select.field-input {
   }
 }
 
+@keyframes nav-tab-in-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes nav-tab-out-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes nav-tab-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes nav-tab-out-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+
 @keyframes nav-fade-in {
   from {
     opacity: 0;
@@ -1692,6 +1802,53 @@ html[data-nav='back']::view-transition-old(root) {
 
 html[data-nav='back']::view-transition-new(root) {
   animation-name: nav-in-from-left;
+}
+
+/* 탭끼리는 화면 전체가 탭 순서대로 옆으로 밀린다. 두 화면을 겹쳐 섞지 않는다. */
+html[data-nav^='tab-']::view-transition-old(root),
+html[data-nav^='tab-']::view-transition-new(root) {
+  animation-duration: 320ms;
+  mix-blend-mode: normal;
+}
+
+html[data-nav='tab-next']::view-transition-old(root) {
+  animation-name: nav-tab-out-to-left;
+}
+
+html[data-nav='tab-next']::view-transition-new(root) {
+  animation-name: nav-tab-in-from-right;
+}
+
+html[data-nav='tab-prev']::view-transition-old(root) {
+  animation-name: nav-tab-out-to-right;
+}
+
+html[data-nav='tab-prev']::view-transition-new(root) {
+  animation-name: nav-tab-in-from-left;
+}
+
+/* 넓은 화면을 통째로 밀면 어지러워서, 컴퓨터에서는 조금만 움직이며 겹쳐 바꾼다. */
+@media (min-width: 1024px) {
+  html[data-nav='tab-next']::view-transition-old(root) {
+    animation-name: nav-out-to-left;
+  }
+
+  html[data-nav='tab-next']::view-transition-new(root) {
+    animation-name: nav-in-from-right;
+  }
+
+  html[data-nav='tab-prev']::view-transition-old(root) {
+    animation-name: nav-out-to-right;
+  }
+
+  html[data-nav='tab-prev']::view-transition-new(root) {
+    animation-name: nav-in-from-left;
+  }
+}
+
+/* 화면이 넘어가는 중에도 다음 탭을 바로 누를 수 있게 한다. */
+::view-transition {
+  pointer-events: none;
 }
 
 html[data-nav='fade']::view-transition-old(root) {
@@ -1730,6 +1887,14 @@ html[data-nav='fade']::view-transition-new(root) {
 .icon-button:active,
 .cell:active {
   transform: scale(0.97);
+}
+
+.icon-button:active {
+  background: var(--segment);
+}
+
+.icon-button--solid:active {
+  background: #2b3038;
 }
 
 /* ── 탭 표시 ────────────────────────────────────────── */

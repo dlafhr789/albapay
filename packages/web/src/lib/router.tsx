@@ -21,23 +21,32 @@ function snapshot(): string {
   return window.location.pathname + window.location.search;
 }
 
-/** 화면 전환 방향. 더 깊은 화면으로 가면 forward, 돌아오면 back, 탭끼리는 fade */
-export type Transition = 'forward' | 'back' | 'fade' | 'none';
+/** 화면 전환 방향. 더 깊은 화면으로 가면 forward, 돌아오면 back, 탭끼리는 놓인 순서대로 tab-next·tab-prev */
+export type Transition = 'forward' | 'back' | 'tab-next' | 'tab-prev' | 'fade' | 'none';
+
+/** 탭이 놓인 순서(app/Layout.tsx의 TABS와 같다). 오른쪽 탭으로 가면 화면도 오른쪽에서 들어온다. */
+const TAB_ORDER = ['/', '/payroll', '/rules', '/settings'];
 
 /** 하루 근무와 규칙 편집처럼 탭 아래로 들어가는 화면이면 1 */
 function depth(path: string): number {
   return /^\/(day|rules)\/[^/]+/.test(path) ? 1 : 0;
 }
 
-function defaultTransition(from: string, to: string): Transition {
+export function defaultTransition(from: string, to: string): Transition {
   if (from === to) return 'none';
   const delta = depth(to) - depth(from);
-  return delta > 0 ? 'forward' : delta < 0 ? 'back' : 'fade';
+  if (delta !== 0) return delta > 0 ? 'forward' : 'back';
+  const fromTab = TAB_ORDER.indexOf(from);
+  const toTab = TAB_ORDER.indexOf(to);
+  if (fromTab < 0 || toTab < 0) return 'fade';
+  return toTab > fromTab ? 'tab-next' : 'tab-prev';
 }
 
-function reducedMotion(): boolean {
+export function reducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
+
+let currentView: ViewTransition | null = null;
 
 /**
  * 주소를 바꾸고 화면을 다시 그린다. 브라우저가 View Transitions API를 지원하면 이전 화면과 새 화면 사이를
@@ -63,7 +72,13 @@ export function navigate(to: string, options: { replace?: boolean; transition?: 
   root.dataset['nav'] = transition;
   // 콜백 안에서 새 화면이 DOM에 다 그려져야 브라우저가 새 화면을 찍는다. 그래서 React 렌더링을 동기로 끝낸다.
   const view = document.startViewTransition(() => flushSync(update));
+  currentView = view;
+  // 전환이 끝나기 전에 다른 탭을 누르면 브라우저가 앞의 전환을 건너뛰고 ready를 거부한다. 정상 동작이라 무시한다.
+  view.ready.catch(() => undefined);
   void view.finished.finally(() => {
+    // 새 전환이 이미 시작됐으면 방향 표시를 지우지 않는다.
+    if (currentView !== view) return;
+    currentView = null;
     delete root.dataset['nav'];
   });
 }
