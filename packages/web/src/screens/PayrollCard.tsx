@@ -1,7 +1,7 @@
 import { usePayroll } from '../api/hooks';
 import { ApiRequestError } from '../api/client';
 import { formatMonth, formatNumber, formatWon } from '../lib/format';
-import { splitGross } from '../lib/payroll';
+import { splitGross, splitNet } from '../lib/payroll';
 import { useStoredChoice } from '../lib/preferences';
 import { Link } from '../lib/router';
 import { ChevronRight } from '../ui/icons';
@@ -15,7 +15,7 @@ function shortDate(date: string): string {
 
 /**
  * 달력 위의 이번 달 급여 요약. 세전과 실수령(세후) 중 고른 값을 크게 보이고, 고른 값은 이 기기에 기억한다.
- * 세전일 때 막대는 확정분이 세전에서 차지하는 비율이다. 공제는 기간 전체 세전에 매기므로 실수령은 확정·예상으로 나누지 않는다.
+ * 막대는 확정분이 세전에서 차지하는 비율이다. 실수령도 같은 비율로 확정·예상을 나눈다(lib/payroll.ts의 splitNet).
  */
 export function PayrollCard({ month, showLink = false }: { month: string; showLink?: boolean }) {
   const payroll = usePayroll(month);
@@ -36,6 +36,7 @@ export function PayrollCard({ month, showLink = false }: { month: string; showLi
   const data = payroll.data;
   const split = data ? splitGross(data) : null;
   const ratio = split && split.gross > 0 ? Math.round((split.confirmed / split.gross) * 100) : 0;
+  const shown = data ? (mode === 'net' ? splitNet(data) : split) : null;
   const amount = data ? (mode === 'net' ? data.net : data.gross) : null;
 
   return (
@@ -57,29 +58,21 @@ export function PayrollCard({ month, showLink = false }: { month: string; showLi
         <div className="pay-card-amount">
           {amount === null ? '—' : formatNumber(amount)}
           <span>원</span>
+          {mode === 'net' && data && data.deductionTotal > 0 && <small>공제 −{formatWon(data.deductionTotal)}</small>}
         </div>
-        {mode === 'gross' ? (
-          <>
-            <div className="meter" aria-hidden="true">
-              <div className="meter-fill" style={{ width: `${ratio}%` }} />
-            </div>
-            <div className="pay-card-legend">
-              <span>
-                <i className="dot dot--confirmed" />
-                확정 {split ? formatWon(split.confirmed) : '—'}
-              </span>
-              <span>
-                <i className="dot dot--expected" />
-                예상 {split ? formatWon(split.expected) : '—'}
-              </span>
-            </div>
-          </>
-        ) : (
-          <div className="pay-card-legend">
-            <span>세전 {data ? formatWon(data.gross) : '—'}</span>
-            <span>공제 {data ? `−${formatWon(data.deductionTotal)}` : '—'}</span>
-          </div>
-        )}
+        <div className="meter" aria-hidden="true">
+          <div className="meter-fill" style={{ width: `${ratio}%` }} />
+        </div>
+        <div className="pay-card-legend">
+          <span>
+            <i className="dot dot--confirmed" />
+            확정 {shown ? formatWon(shown.confirmed) : '—'}
+          </span>
+          <span>
+            <i className="dot dot--expected" />
+            예상 {shown ? formatWon(shown.expected) : '—'}
+          </span>
+        </div>
       </Link>
       {data?.locked && <span className="badge badge--primary pay-card-locked">확정한 정산</span>}
       {showLink && (

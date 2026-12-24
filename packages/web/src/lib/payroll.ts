@@ -9,3 +9,13 @@ export function splitGross(result: PayrollResult): { gross: number; confirmed: n
   const confirmed = result.base.confirmedPay + confirmedHoliday;
   return { gross: result.gross, confirmed, expected: result.gross - confirmed };
 }
+
+/**
+ * 실수령을 확정분과 예상분으로 나눈다.
+ * 공제는 기간 전체 세전에 매겨서 근무별 실수령이 따로 없다. 그래서 세전의 확정 비율대로 나누고, 나머지를 예상분에 둬서 합이 실수령과 같게 한다.
+ */
+export function splitNet(result: PayrollResult): { confirmed: number; expected: number } {
+  const { gross, confirmed } = splitGross(result);
+  const confirmedNet = gross > 0 ? Math.floor((result.net * confirmed) / gross) : 0;
+  return { confirmed: confirmedNet, expected: result.net - confirmedNet };
+}

@@ -1,8 +1,9 @@
 import { dayOfWeek, toClockTime, todayInSeoul, type LocalDate, type WageEntry } from '@albapay/shared';
-import { monthOf, useConfig, useShifts } from '../api/hooks';
+import { monthOf, useConfig, usePayroll, useShifts } from '../api/hooks';
 import { CALENDAR_DAYS, chipFor, dayPay, monthCells, weekendClass, type CalendarCell } from '../lib/calendar';
 import { formatMonthDay, formatNumber, shiftMonth, weekdayName } from '../lib/format';
 import { useIsDesktop } from '../lib/media';
+import { useMonthSwipe } from '../lib/monthSwipe';
 import { navigate, useLocation, withQuery } from '../lib/router';
 import { ErrorAlert } from '../ui/controls';
 import { ChevronLeft, ChevronRight, PlusIcon } from '../ui/icons';
@@ -60,6 +61,40 @@ function Cell({
   );
 }
 
+/** 한 달치 칸. 양옆 달은 끌 때만 보이고 누르거나 읽을 수 없다. */
+function MonthGrid({
+  month,
+  offset,
+  today,
+  wages,
+  selectedDate,
+  onOpen,
+}: {
+  month: string;
+  offset: -1 | 0 | 1;
+  today: LocalDate;
+  wages: readonly WageEntry[];
+  selectedDate: string | null;
+  onOpen: (date: LocalDate) => void;
+}) {
+  const shifts = useShifts(month);
+  const cells = monthCells(month, shifts.data ?? [], today);
+  return (
+    <div className={`calendar-grid${offset === 0 ? '' : offset < 0 ? ' calendar-grid--prev' : ' calendar-grid--next'}`} inert={offset !== 0}>
+      {cells.map((cell) => (
+        <Cell
+          key={cell.date}
+          cell={cell}
+          today={today}
+          wages={wages}
+          selected={cell.date === selectedDate}
+          onOpen={() => onOpen(cell.date)}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function Calendar() {
   const { query } = useLocation();
   const isDesktop = useIsDesktop();
@@ -69,7 +104,9 @@ export function Calendar() {
   const month = requested && MONTH_PATTERN.test(requested) ? requested : (selectedDate?.slice(0, 7) ?? monthOf(today));
   const shifts = useShifts(month);
   const config = useConfig();
-  const cells = monthCells(month, shifts.data ?? [], today);
+  // 달을 넘겼을 때 급여가 '—'로 깜빡이지 않게 양옆 달의 정산을 미리 읽어 둔다. 근무는 옆 달 칸이 읽는다.
+  usePayroll(shiftMonth(month, -1));
+  usePayroll(shiftMonth(month, 1));
   const wages = config.data?.wages ?? [];
 
   function open(date: LocalDate, shift?: string) {
@@ -77,9 +114,7 @@ export function Calendar() {
     else navigate(withQuery(`/day/${date}`, { shift }));
   }
 
-  function goToMonth(next: string, transition: 'forward' | 'back' | 'fade') {
-    navigate(withQuery('/', { month: next }), { transition });
-  }
+  const swipe = useMonthSwipe(month, (delta) => navigate(withQuery('/', { month: shiftMonth(month, delta) }), { transition: 'none' }));
 
   return (
     <div className="page page--wide page--calendar">
@@ -88,17 +123,22 @@ export function Calendar() {
           {Number(month.slice(5, 7))}월<small>{month.slice(0, 4)}</small>
         </h1>
         <div className="calendar-actions">
-          <button type="button" className="icon-button" aria-label="이전 달" onClick={() => goToMonth(shiftMonth(month, -1), 'back')}>
-            <ChevronLeft />
-          </button>
-          <button type="button" className="icon-button" aria-label="다음 달" onClick={() => goToMonth(shiftMonth(month, 1), 'forward')}>
-            <ChevronRight />
-          </button>
+          {/* 이번 달이 아닐 때만 나온다. 맨 앞에 둬서 나타나도 화살표가 움직이지 않는다. */}
           {month !== monthOf(today) && (
-            <button type="button" className="button button--secondary button--small" onClick={() => goToMonth(monthOf(today), 'fade')}>
+            <button
+              type="button"
+              className="button button--secondary button--small"
+              onClick={() => navigate(withQuery('/', { month: monthOf(today) }), { transition: 'fade' })}
+            >
               오늘
             </button>
           )}
+          <button type="button" className="icon-button" aria-label="이전 달" onClick={() => swipe.go(-1)}>
+            <ChevronLeft />
+          </button>
+          <button type="button" className="icon-button" aria-label="다음 달" onClick={() => swipe.go(1)}>
+            <ChevronRight />
+          </button>
           <button type="button" className="icon-button icon-button--solid" aria-label="근무 추가" onClick={() => open(selectedDate ?? today, 'new')}>
             <PlusIcon />
           </button>
@@ -106,7 +146,7 @@ export function Calendar() {
       </div>
 
       <div className="calendar-layout">
-        <div className="calendar-main">
+        <div className="calendar-main" {...swipe.handlers}>
           <div className="calendar-pay-mobile">
             <PayrollCard month={month} />
           </div>
@@ -118,17 +158,23 @@ export function Calendar() {
                 </span>
               ))}
             </div>
-            <div className="calendar-grid">
-              {cells.map((cell) => (
-                <Cell
-                  key={cell.date}
-                  cell={cell}
-                  today={today}
-                  wages={wages}
-                  selected={isDesktop && cell.date === selectedDate}
-                  onOpen={() => open(cell.date)}
-                />
-              ))}
+            <div className="calendar-viewport">
+              <div className="calendar-track" ref={swipe.trackRef}>
+                {([-1, 0, 1] as const).map((offset) => {
+                  const shown = shiftMonth(month, offset);
+                  return (
+                    <MonthGrid
+                      key={shown}
+                      month={shown}
+                      offset={offset}
+                      today={today}
+                      wages={wages}
+                      selectedDate={isDesktop && offset === 0 ? selectedDate : null}
+                      onOpen={open}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </section>
           <ErrorAlert error={shifts.error} />
