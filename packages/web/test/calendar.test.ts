@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PayrollResult, ShiftRecord } from '@albapay/shared';
-import { chipFor, dayPay, monthCells } from '../src/lib/calendar';
+import { chipFor, chipName, dayPay, monthCells } from '../src/lib/calendar';
 import { splitGross } from '../src/lib/payroll';
 
 function shift(workDate: string, overrides: Partial<ShiftRecord> = {}): ShiftRecord {
@@ -62,6 +62,16 @@ describe('chipFor', () => {
   it('marks absences and hides cancelled shifts', () => {
     expect(chipFor(shift('2026-11-04', { status: 'ABSENT' }), '2026-11-03')).toEqual({ kind: 'absent', label: '결근' });
     expect(chipFor(shift('2026-11-04', { status: 'CANCELLED' }), '2026-11-03')).toBeNull();
+  });
+});
+
+describe('chipName', () => {
+  it('reads the state that the cell shows only by color', () => {
+    expect(chipName(shift('2026-11-02'), '2026-11-03')).toBe('근무함 5시간');
+    expect(chipName(shift('2026-11-04'), '2026-11-03')).toBe('예정 5시간');
+    expect(chipName(shift('2026-11-04', { kind: 'EXTRA' }), '2026-11-03')).toBe('대타·추가 예정 5시간');
+    expect(chipName(shift('2026-11-02', { status: 'ABSENT' }), '2026-11-03')).toBe('결근');
+    expect(chipName(shift('2026-11-02', { status: 'CANCELLED' }), '2026-11-03')).toBeNull();
   });
 });
 

@@ -19,7 +19,7 @@
   --danger: #c62f2a;
   --danger-soft: #fdeceb;
   /* 달력의 일요일과 토요일 글자 */
-  --sunday: #e0352b;
+  --sunday: #d92d20;
   --saturday: #1f6fe0;
   --radius-card: 20px;
   --radius-section: 16px;
@@ -633,6 +633,26 @@ select.field-input {
   line-height: 1.5;
 }
 
+.alert--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px 0 14px;
+}
+
+.alert--action button {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .alert--info {
   background: var(--primary-soft);
   color: var(--text-2);
@@ -745,6 +765,36 @@ select.field-input {
   border-radius: 10px;
 }
 
+/* 불러오는 중인 자리. 비어 있으면 근무가 없는 것으로 보인다. */
+.skeleton {
+  display: block;
+  background: var(--segment);
+  animation: skeleton-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.chip.skeleton {
+  height: 18px;
+}
+
+.pay-card-skeleton {
+  width: 150px;
+  height: 28px;
+  margin: 4px 0;
+  border-radius: 8px;
+}
+
 /* ── 달력 ───────────────────────────────────────────── */
 
 .calendar-actions {
@@ -827,6 +877,7 @@ select.field-input {
 }
 
 .pill-toggle button {
+  position: relative;
   height: 26px;
   padding: 0 10px;
   border: 0;
@@ -838,6 +889,13 @@ select.field-input {
   transition: background 0.2s, color 0.2s;
 }
 
+/* 보이는 높이는 26px이지만 위아래로 넓혀서 44px 안을 누르면 되게 한다. */
+.pill-toggle button::after {
+  content: '';
+  position: absolute;
+  inset: -9px -2px;
+}
+
 .pill-toggle button[aria-pressed='true'] {
   background: var(--surface);
   color: var(--text);
@@ -846,6 +904,7 @@ select.field-input {
 }
 
 .pay-card-amount {
+  display: flow-root;
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -1078,7 +1137,7 @@ select.field-input {
   padding: 1px 4px;
   line-height: 15px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-align: center;
   white-space: nowrap;
@@ -1115,7 +1174,8 @@ select.field-input {
 
 .chip-more {
   text-align: center;
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 13px;
   color: var(--text-3);
 }
 
@@ -1123,12 +1183,20 @@ select.field-input {
   flex-shrink: 0;
   margin-top: auto;
   text-align: center;
-  font-size: 10px;
-  line-height: 12px;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: -0.03em;
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 좁은 휴대폰에서는 여섯 자리 금액이 칸에서 잘리지 않게 한다. */
+@media (max-width: 374px) {
+  .cell-pay {
+    font-size: 11px;
+  }
 }
 
 /*
@@ -1173,9 +1241,10 @@ select.field-input {
     min-height: 0;
   }
 
-  /* 칸 높이가 모자라서 범례는 숨긴다. 칸 색의 뜻은 달력 칸을 눌렀을 때 상태 이름으로도 보인다. */
+  /* 달력 칸에 자리를 내주려고 범례와 위아래 간격을 줄인다. */
   .page--calendar .legend {
-    display: none;
+    justify-content: center;
+    margin: -4px 0;
   }
 }
 

@@ -58,8 +58,18 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
   );
 }
 
-export function ErrorAlert({ error }: { error: unknown }) {
+export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
+  if (onRetry) {
+    return (
+      <div role="alert" className="alert alert--action">
+        <span>{errorMessage(error)}</span>
+        <button type="button" onClick={onRetry}>
+          다시 시도
+        </button>
+      </div>
+    );
+  }
   return (
     <p role="alert" className="alert">
       {errorMessage(error)}

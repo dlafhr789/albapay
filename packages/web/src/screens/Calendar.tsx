@@ -1,6 +1,7 @@
 import { dayOfWeek, toClockTime, todayInSeoul, type LocalDate, type WageEntry } from '@albapay/shared';
 import { monthOf, useConfig, usePayroll, useShifts } from '../api/hooks';
-import { CALENDAR_DAYS, chipFor, dayPay, monthCells, weekendClass, type CalendarCell } from '../lib/calendar';
+import { ApiRequestError } from '../api/client';
+import { CALENDAR_DAYS, chipFor, chipName, dayPay, monthCells, weekendClass, type CalendarCell } from '../lib/calendar';
 import { formatMonthDay, formatNumber, shiftMonth, weekdayName } from '../lib/format';
 import { useIsDesktop } from '../lib/media';
 import { useMonthSwipe } from '../lib/monthSwipe';
@@ -18,12 +19,14 @@ function Cell({
   today,
   wages,
   selected,
+  loading,
   onOpen,
 }: {
   cell: CalendarCell;
   today: LocalDate;
   wages: readonly WageEntry[];
   selected: boolean;
+  loading: boolean;
   onOpen: () => void;
 }) {
   const chips = cell.shifts.flatMap((shift) => {
@@ -31,7 +34,7 @@ function Cell({
     return chip ? [{ shift, chip }] : [];
   });
   const pay = chips.length ? dayPay(chips.map(({ shift }) => shift), wages) : null;
-  const label = `${formatMonthDay(cell.date)}${chips.length ? `, 근무 ${chips.length}개` : ''}${pay ? `, ${formatNumber(pay)}원` : ''}`;
+  const label = `${formatMonthDay(cell.date)}${chips.map(({ shift }) => `, ${chipName(shift, today)}`).join('')}${pay ? `, ${formatNumber(pay)}원` : ''}`;
 
   return (
     <button
@@ -44,6 +47,7 @@ function Cell({
       {/* 버튼은 넘치는 내용을 세로 가운데로 맞춰서, 안쪽 상자로 위에서부터 쌓는다. */}
       <span className="cell-inner">
         <span className={`cell-day${cell.today ? ' cell-day--today' : ''}`}>{cell.day}</span>
+        {loading && cell.inMonth && <span className="chip skeleton" />}
         {chips.slice(0, MAX_CHIPS).map(({ shift, chip }) => (
           <span key={shift.id} className={`chip chip--${chip.kind}`}>
             <span className="chip-short">{chip.label}</span>
@@ -80,7 +84,7 @@ function MonthGrid({
   const shifts = useShifts(month);
   const cells = monthCells(month, shifts.data ?? [], today);
   return (
-    <div className={`calendar-grid${offset === 0 ? '' : offset < 0 ? ' calendar-grid--prev' : ' calendar-grid--next'}`} inert={offset !== 0}>
+    <div className={`calendar-grid${offset === 0 ? '' : offset < 0 ? ' calendar-grid--prev' : ' calendar-grid--next'}`} inert={offset !== 0} aria-busy={shifts.isPending}>
       {cells.map((cell) => (
         <Cell
           key={cell.date}
@@ -88,6 +92,7 @@ function MonthGrid({
           today={today}
           wages={wages}
           selected={cell.date === selectedDate}
+          loading={shifts.isPending}
           onOpen={() => onOpen(cell.date)}
         />
       ))}
@@ -105,9 +110,19 @@ export function Calendar() {
   const shifts = useShifts(month);
   const config = useConfig();
   // 달을 넘겼을 때 급여가 '—'로 깜빡이지 않게 양옆 달의 정산을 미리 읽어 둔다. 근무는 옆 달 칸이 읽는다.
+  const payroll = usePayroll(month);
   usePayroll(shiftMonth(month, -1));
   usePayroll(shiftMonth(month, 1));
   const wages = config.data?.wages ?? [];
+
+  // 시급을 아직 넣지 않은 것은 오류가 아니다. 급여 카드가 설정으로 안내한다.
+  const payrollError = payroll.error instanceof ApiRequestError && payroll.error.code === 'NOT_CONFIGURED' ? null : payroll.error;
+
+  function retry() {
+    if (shifts.error) void shifts.refetch();
+    if (payrollError) void payroll.refetch();
+    if (config.error) void config.refetch();
+  }
 
   function open(date: LocalDate, shift?: string) {
     if (isDesktop) navigate(withQuery('/', { month, date, shift }), { replace: true });
@@ -177,7 +192,7 @@ export function Calendar() {
               </div>
             </div>
           </section>
-          <ErrorAlert error={shifts.error} />
+          <ErrorAlert error={shifts.error ?? payrollError} onRetry={retry} />
           <div className="legend">
             <span>
               <i className="legend-swatch legend-swatch--worked" />

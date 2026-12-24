@@ -56,8 +56,14 @@ export function PayrollCard({ month, showLink = false }: { month: string; showLi
       </div>
       <Link to={`/payroll?period=${month}`} className="pay-card-body" aria-label={`${formatMonth(month)} 정산 보기`}>
         <div className="pay-card-amount">
-          {amount === null ? '—' : formatNumber(amount)}
-          <span>원</span>
+          {payroll.isPending ? (
+            <i className="skeleton pay-card-skeleton" />
+          ) : (
+            <>
+              {amount === null ? '—' : formatNumber(amount)}
+              <span>원</span>
+            </>
+          )}
           {mode === 'net' && data && data.deductionTotal > 0 && <small>공제 −{formatWon(data.deductionTotal)}</small>}
         </div>
         <div className="meter" aria-hidden="true">
